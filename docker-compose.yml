@@ -1,0 +1,42 @@
+services:
+  corvus:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - corvus_data:/data/corvus
+    environment:
+      - CORVUS_DB_PATH=/data/corvus/memory.db
+      - LOG_LEVEL=${LOG_LEVEL:-INFO}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sqlite3, os; sqlite3.connect(os.environ['CORVUS_DB_PATH']).execute('SELECT 1')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+  # Optional: nightly consolidation via separate process.
+  # Run with: docker compose --profile consolidate up consolidator
+  consolidator:
+    build: .
+    restart: "no"
+    env_file: .env
+    volumes:
+      - corvus_data:/data/corvus
+    environment:
+      - CORVUS_DB_PATH=/data/corvus/memory.db
+    command: python -c "
+      from corvus.config import Config;
+      from corvus.memory.engine import MemoryEngine;
+      from corvus.memory.consolidator import SleepConsolidator;
+      config = Config();
+      memory = MemoryEngine(config.CORVUS_DB_PATH);
+      memory.initialize();
+      result = SleepConsolidator(memory).consolidate();
+      print(result)
+      "
+    profiles: ["consolidate"]
+
+volumes:
+  corvus_data:
+    driver: local

@@ -1,0 +1,58 @@
+_metadata:
+  major_version: 1
+  minor_version: 1
+
+display_information:
+  name: CORVUS
+  description: Real-time communication intent analysis — detects manipulation, social engineering, and deceptive patterns in Slack.
+  background_color: "#1a1a2e"
+  long_description: |
+    CORVUS monitors Slack channels for manipulation patterns using six parallel theoretical frameworks:
+    Grice (maxim violations), Carnegie + Cialdini (influence tactics), Aristotle (rhetorical imbalance),
+    Berne (transactional analysis), linguistic forensics, and Peircean abductive reasoning.
+
+    It builds an adaptive behavioral baseline per user — detecting deviation from their own normal
+    communication patterns, not just absolute thresholds.
+
+    Verdicts: SILENT (memory only) → WATCH (DM security) → ALERT (thread reply) → CRITICAL (pinned + sealed audit bundle).
+
+features:
+  app_home:
+    home_tab_enabled: false
+    messages_tab_enabled: false
+    messages_tab_read_only_enabled: false
+  bot_user:
+    display_name: CORVUS
+    always_online: true
+  slash_commands:
+    - command: /corvus
+      description: Control CORVUS — watch, status, recall, explain, baseline, audit
+      usage_hint: "[watch #channel | status | recall @user | explain | baseline @user | audit | consolidate]"
+      should_escape: false
+
+oauth_config:
+  scopes:
+    bot:
+      - channels:history       # read channel messages
+      - channels:read          # resolve channel names
+      - chat:write             # post alerts and replies
+      - chat:write.public      # post to channels bot is not in
+      - commands               # respond to /corvus
+      - groups:history         # private channels
+      - groups:read            # resolve private channel names
+      - im:write               # DM security team
+      - mpim:write             # group DMs if needed
+      - pins:write             # pin CRITICAL alerts
+      - users:read             # resolve user names in /corvus recall
+      - reactions:write        # add 🔍 reaction to flagged messages
+
+settings:
+  event_subscriptions:
+    bot_events:
+      - message.channels       # public channel messages
+      - message.groups         # private channel messages
+  interactivity:
+    is_enabled: true           # for CRITICAL alert action buttons
+  org_deploy_enabled: false
+  socket_mode_enabled: true    # no public endpoint required
+  token_rotation_enabled: false

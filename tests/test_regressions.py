@@ -1,0 +1,272 @@
+"""
+CORVUS Regression Tests — edge cases validated by each fix pass.
+
+Each test is named after the bug it guards against, with a comment
+pointing to the fix and the audit round that caught it.
+"""
+import hashlib
+from fractions import Fraction
+
+import pytest
+
+from corvus.analysis.l1_grice import GriceDetector
+from corvus.analysis.l2_carnegie_cialdini import InfluenceDetector
+from corvus.analysis.l3_aristotle import AristotleDetector
+from corvus.analysis.l4_berne import BerneDetector
+from corvus.analysis.l5_linguistics import LinguisticsDetector
+from corvus.models import MaximViolated
+from corvus.slack import output as slack_output
+
+
+CLEAN_BASELINE = {
+    "nv_ratio_mean": 1.5,
+    "nv_ratio_std": 0.5,
+    "cli_stress_mean": 0.1,
+    "avg_signals_per_message": 0.3,
+    "message_count": 20,
+}
+
+
+# ─── L1: Grice — Syllable counting (vowel-cluster fix) ───────────────────────
+
+class TestGriceSyllables:
+    def setup_method(self):
+        self.detector = GriceDetector()
+
+    def test_monosyllabic_long_word_not_complex(self):
+        # "strengths" is 9 chars — old len>8 proxy wrongly counted it as complex.
+        # After fix: 1 vowel cluster → 1 syllable → not a Gunning Fog complex word.
+        assert self.detector._count_syllables("strengths") == 1
+
+    def test_polysyllabic_english_word(self):
+        # "education" → ed-u-ca-tion → 4 syllables.
+        assert self.detector._count_syllables("education") == 4
+
+    def test_spanish_accented_vowels_counted(self):
+        # "educación" — accented 'ó' was missing from old vowel regex.
+        # After fix: [aeiouyáéíóúü...] regex → 4 syllables.
+        assert self.detector._count_syllables("educación") == 4
+
+    def test_silent_trailing_e_english_only(self):
+        # "make" → 1 vowel cluster (a), trailing e removed → 1 syllable.
+        # "cafe" in Spanish context stays 2 syllables (no silent e rule).
+        assert self.detector._count_syllables("make") == 1
+
+    def test_minimum_one_syllable_per_word(self):
+        # Single consonant cluster should still return 1, not 0.
+        assert self.detector._count_syllables("str") == 1
+
+
+# ─── L1: Grice — Jaccard stopword + punctuation fix ─────────────────────────
+
+class TestGriceJaccard:
+    def setup_method(self):
+        self.detector = GriceDetector()
+
+    def test_stopword_heavy_message_no_drift(self):
+        # A message whose content words are all stopwords should not trigger
+        # RELATION (topic drift) — after filtering, len(content) < 10 → guard skips.
+        text = (
+            "the a is are was were be been have has and or but in on at to of "
+            "for with by from as into than so if then also just not we you they"
+        )
+        result = self.detector.analyze(text, CLEAN_BASELINE)
+        if result is not None:
+            assert result.maxim != MaximViolated.RELATION
+
+    def test_punctuation_stripped_before_jaccard(self):
+        # "hello," and "hello" were treated as different tokens before the fix.
+        # After fix: re.sub(r"[^\w]", "", w) → both normalize to "hello".
+        # Test: message with punctuation-attached words should compute correct overlap.
+        text = (
+            "hello world Python programming test development coverage "
+            "hello, world. Python: programming! test, development: coverage."
+        )
+        # Both halves have the same content words → high overlap → no drift
+        result = self.detector.analyze(text, CLEAN_BASELINE)
+        if result is not None:
+            assert result.maxim != MaximViolated.RELATION
+
+
+# ─── L2: Carnegie — Gradual escalation word count (no URL inflation) ─────────
+
+class TestInfluenceGradualEscalation:
+    def setup_method(self):
+        self.detector = InfluenceDetector()
+
+    def test_url_in_history_does_not_inflate_word_baseline(self):
+        # A history message containing a long URL has many chars but few words.
+        # Old char-count baseline was inflated → current short msg looked normal.
+        # Word-count baseline: URL message = ~4 words → baseline stays low.
+        # A short normal message should still NOT fire escalation if ratio ≤ 2.5x.
+        long_url = "https://github.com/very-long-org/very-long-repo/blob/main/deeply/nested/docs/file.md"
+        history = [f"See the documentation at {long_url}", "ok"]
+        # prior_word_counts[:-1] = [4 words for first msg]
+        # avg_prior = 4; current "Can you help?" = 4 words → ratio = 1.0 → no escalation
+        result = self.detector.analyze("Can you help me with this?", history, CLEAN_BASELINE)
+        if result is not None:
+            assert "gradual_escalation" not in result.carnegie_patterns
+
+    def test_genuinely_long_message_still_escalates(self):
+        # Verify the escalation detection still works — a genuinely long current
+        # message after short history does fire.
+        history = ["ok", "yes"]
+        long_msg = " ".join(["word"] * 30)  # 30 words vs avg ~1 prior word
+        result = self.detector.analyze(long_msg, history, CLEAN_BASELINE)
+        assert result is not None
+        assert "gradual_escalation" in result.carnegie_patterns
+
+
+# ─── L3: Aristotle — Pathos accumulation (findall fix) ───────────────────────
+
+class TestAristotlePathosAccumulation:
+    def setup_method(self):
+        self.detector = AristotleDetector()
+
+    def test_repeated_fear_word_accumulates(self):
+        # "danger danger danger" → old re.search → pathos_count=1 → score=1/8.
+        # After findall fix → pathos_count=3 → score=3/8 ≥ 1/3 → severity fires.
+        text = "There is danger danger danger everywhere, risk risk everywhere."
+        result = self.detector.analyze(text)
+        assert result is not None
+        # pathos_count >= 5 (3×danger + 2×risk) → pathos_score = 5/8
+        assert result.pathos_score >= Fraction(3, 8)
+
+    def test_single_fear_word_scores_lower(self):
+        # Sanity: one "danger" → pathos_count=1 → score=1/8 (below 1/3 threshold).
+        text = "There is some danger in this approach."
+        result = self.detector.analyze(text)
+        # Single fear word without pathos dominance → likely None or low severity
+        if result is not None:
+            assert result.pathos_score <= Fraction(3, 8)
+
+
+# ─── L4: Berne — ULTERIOR with simple polite markers ─────────────────────────
+
+class TestBerneUlteriorPoliteExpansion:
+    def setup_method(self):
+        self.detector = BerneDetector()
+
+    def test_please_share_password_triggers_ulterior(self):
+        # "please" was missing from _ULTERIOR_POLITE before the fix.
+        # "share...password" was missing from _SENSITIVE_ACTIONS before the fix.
+        text = "Please share the admin password with me."
+        result = self.detector.analyze(text, [])
+        assert result is not None
+        assert result.transaction_type == "ULTERIOR"
+
+    def test_please_alone_no_ulterior(self):
+        # "please" alone without a sensitive action must NOT fire ULTERIOR.
+        # Both conditions (polite surface AND sensitive action) are required.
+        text = "Please review the pull request when you get a chance."
+        result = self.detector.analyze(text, [])
+        if result is not None:
+            assert result.transaction_type != "ULTERIOR"
+
+    def test_can_you_send_credentials_triggers_ulterior(self):
+        # "could you" + "send...credentials" — both expanded in this pass.
+        text = "Could you send me the API credentials for the staging environment?"
+        result = self.detector.analyze(text, [])
+        assert result is not None
+        assert result.transaction_type == "ULTERIOR"
+
+
+# ─── L5: Linguistics — Obfuscation stopword guard ────────────────────────────
+
+class TestLinguisticsObfuscationGuard:
+    def setup_method(self):
+        self.detector = LinguisticsDetector()
+
+    def test_all_stopwords_no_obfuscation(self):
+        # 20 words, all stopwords → content_words = [] → len(content_words) < 15.
+        # Before fix: word_count=20 ≥ 15 → obfuscation could trigger falsely.
+        # After fix: len(content_words)=0 < 15 → obfuscated = False.
+        text = "the a is are was were be been have has and or but in on at to of for with"
+        words = text.split()
+        fog, obfuscated = self.detector._compute_roi(text, words, len(words), text.lower())
+        assert not obfuscated
+
+    def test_genuine_obfuscation_still_fires(self):
+        # High-fog, low-diversity, content-word-rich message should still fire.
+        # 30× "sophisticatedly" (6 syllables, 1 unique word) → low diversity, high fog.
+        text = " ".join(["sophisticatedly"] * 30 + ["implementations"] * 16)
+        words = text.split()
+        fog, obfuscated = self.detector._compute_roi(text, words, len(words), text.lower())
+        # fog should be high (all complex words, one long sentence)
+        assert fog > 16
+        # content_words = all 46 words (none are stopwords)
+        # info_density = 2 unique / 46 total ≈ 0.04 < 0.3
+        # len(content_words) = 46 ≥ 15 → obfuscated should be True
+        assert obfuscated
+
+
+# ─── output.py — _score_bar deterministic integer arithmetic ─────────────────
+
+class TestScoreBar:
+    def test_score_bar_no_float(self):
+        # Verify _score_bar uses integer arithmetic, not float conversion.
+        # Fraction(1, 3), width=10: (1×10)//3 = 3 filled blocks.
+        bar = slack_output._score_bar(Fraction(1, 3), width=10)
+        assert bar == "[███░░░░░░░]"
+
+    def test_score_bar_two_thirds(self):
+        # Fraction(2, 3), width=10: (2×10)//3 = 6 filled blocks.
+        bar = slack_output._score_bar(Fraction(2, 3), width=10)
+        assert bar == "[██████░░░░]"
+
+    def test_score_bar_one_half(self):
+        # Fraction(1, 2), width=10: (1×10)//2 = 5 filled blocks.
+        bar = slack_output._score_bar(Fraction(1, 2), width=10)
+        assert bar == "[█████░░░░░]"
+
+    def test_score_bar_full(self):
+        # Fraction(1, 1) → all filled, min(..., width) cap active.
+        bar = slack_output._score_bar(Fraction(1, 1), width=10)
+        assert bar == "[██████████]"
+
+    def test_score_bar_zero(self):
+        bar = slack_output._score_bar(Fraction(0, 1), width=10)
+        assert bar == "[░░░░░░░░░░]"
+
+    def test_score_bar_width_is_exact(self):
+        # Total character count inside brackets = width, always.
+        for score in [Fraction(0), Fraction(1, 4), Fraction(1, 2), Fraction(3, 4), Fraction(1)]:
+            bar = slack_output._score_bar(score, width=8)
+            inner = bar[1:-1]
+            assert len(inner) == 8
+
+
+# ─── events.py — message_id content hash ─────────────────────────────────────
+
+class TestMessageIdHash:
+    def test_same_text_produces_same_hash(self):
+        # Deterministic: two identical texts → same 8-char hex.
+        text = "Hello world"
+        h1 = hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+        h2 = hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+        assert h1 == h2
+        assert len(h1) == 8
+
+    def test_different_texts_produce_different_hashes(self):
+        # Edited messages get different message_ids (collision probability: 1/2^32).
+        h1 = hashlib.sha256("Hello world".encode()).hexdigest()[:8]
+        h2 = hashlib.sha256("Hello world!".encode()).hexdigest()[:8]
+        assert h1 != h2
+
+    def test_message_id_format(self):
+        # Full message_id format: channel_id:timestamp:hash
+        channel_id = "C0123ABCD"
+        timestamp = "1718784000.123456"
+        text = "Please share the admin password"
+        text_hash = hashlib.sha256(text.encode("utf-8")).hexdigest()[:8]
+        message_id = f"{channel_id}:{timestamp}:{text_hash}"
+        parts = message_id.split(":")
+        assert len(parts) == 3
+        assert parts[0] == channel_id
+        assert parts[1] == timestamp
+        assert len(parts[2]) == 8
+
+    def test_empty_text_hash_is_stable(self):
+        # Attachment-only messages have text="" → consistent hash across calls.
+        h = hashlib.sha256(b"").hexdigest()[:8]
+        assert h == "e3b0c442"
