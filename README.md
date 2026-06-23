@@ -126,6 +126,18 @@ SLACK EVENT (message)
 
 ---
 
+## Installation
+
+```bash
+git clone https://github.com/annatchijova/corvus.git
+cd corvus
+bash install.sh
+```
+
+`install.sh` creates a `.venv`, installs the package in editable mode with dev dependencies, and generates a `.env` template for your Slack credentials.
+
+---
+
 ## Setup
 
 ### 1. Create the Slack app
