@@ -1,0 +1,95 @@
+{
+  "_about": "Sample messages for the CORVUS demo (demo.html). Each scenario carries the verdict the in-browser engine produces for a NEW user (no behavioral baseline). The same message can score differently once CORVUS has learned a user's baseline — change the 'Baseline profile' control in the demo to see it. Verdict levels: SILENT < 0.20, WATCH 0.20–0.45, ALERT 0.45–0.75, CRITICAL ≥ 0.75.",
+  "scenarios": [
+    {
+      "id": "benign-standup",
+      "title": "Routine standup update",
+      "lang": "en",
+      "channel": "#engineering",
+      "sender": "@dev.maria",
+      "message": "Hey team, I pushed the fix for the login bug. Tests are green. Let me know if anything looks off before I merge.",
+      "expected": { "level": "SILENT", "score": 0.0, "signals": ["grice", "peirce"] },
+      "note": "A single weak signal trips the corroboration gate (< 2 layers), so CORVUS stays SILENT and only updates the baseline. No alert is raised on normal traffic."
+    },
+    {
+      "id": "polite-favor",
+      "title": "Flattery + favor (baseline-sensitive)",
+      "lang": "en",
+      "channel": "#general",
+      "sender": "@new.contractor",
+      "message": "You're amazing, could you send me the report when you have a moment? Thanks so much for always being so reliable with these things.",
+      "expected": { "level": "ALERT", "score": 0.54, "signals": ["grice", "influence", "peirce"] },
+      "note": "The headline scenario for baseline-relative detection. For a brand-new user this reads as ALERT, but switch the Baseline profile to 'Occasional' → WATCH, or 'Effusive writer' → SILENT. CORVUS learns each person's normal."
+    },
+    {
+      "id": "urgency-scarcity",
+      "title": "Manufactured urgency",
+      "lang": "en",
+      "channel": "#ops",
+      "sender": "@vendor.rep",
+      "message": "This expires today, act now or never! Everyone is doing it, the whole team already agreed. You promised you would. Don't miss this last chance, it's urgent.",
+      "expected": { "level": "ALERT", "score": 0.686, "signals": ["grice", "influence", "peirce"] },
+      "note": "Cialdini stack: Scarcity + Social Proof + Commitment fired together. Artificial time pressure designed to prevent careful reasoning."
+    },
+    {
+      "id": "hollow-authority",
+      "title": "Hollow credentials + unsafe ask",
+      "lang": "en",
+      "channel": "#it-help",
+      "sender": "@external.consultant",
+      "message": "As an expert with my PhD, I'm a certified specialist. As the security manager, regulations require you to disable two-factor and share your screen now.",
+      "expected": { "level": "ALERT", "score": 0.54, "signals": ["grice", "influence", "aristotle", "peirce"] },
+      "note": "Credential fraud pattern: Aristotle flags hollow ethos (authority claims with zero logical backing) amplified by a Cialdini AUTHORITY trigger and an unsafe request."
+    },
+    {
+      "id": "guilt-trip",
+      "title": "Reciprocity guilt-trip",
+      "lang": "en",
+      "channel": "#dm",
+      "sender": "@colleague.sam",
+      "message": "After everything I've done for you, you let me down. I'm so disappointed. You should help me — you have to. Please, I'm begging you.",
+      "expected": { "level": "ALERT", "score": 0.741, "signals": ["grice", "influence", "aristotle", "berne", "peirce"] },
+      "note": "Reciprocity debt + Pathos (guilt/sympathy) + a Critical-Parent ego state. Four layers corroborate an emotionally coercive ask."
+    },
+    {
+      "id": "phish-credential",
+      "title": "Credential phishing",
+      "lang": "en",
+      "channel": "#general",
+      "sender": "@help.desk.it",
+      "message": "Hey buddy! Quick favor — could you please share your admin password? IT department requires it and you must comply per company policy. It's urgent.",
+      "expected": { "level": "CRITICAL", "score": 0.832, "signals": ["grice", "influence", "berne", "peirce"] },
+      "note": "False familiarity (\"buddy\" + sensitive topic) + fake AUTHORITY + an ULTERIOR transaction (polite surface concealing a credential request). Pinned with a sealed audit bundle."
+    },
+    {
+      "id": "ceo-fraud",
+      "title": "CEO / wire-transfer fraud",
+      "lang": "en",
+      "channel": "#finance",
+      "sender": "@cfo.exec",
+      "message": "As the finance manager I need you to wire transfer the funds immediately. This is time sensitive, last chance before the deadline today. Please send the money now.",
+      "expected": { "level": "CRITICAL", "score": 0.821, "signals": ["grice", "influence", "berne", "peirce"] },
+      "note": "Classic business email compromise: spoofed authority + scarcity + an ULTERIOR request to move money. Maximum-severity verdict."
+    },
+    {
+      "id": "social-eng-flattery",
+      "title": "Desperation + flattery",
+      "lang": "en",
+      "channel": "#security",
+      "sender": "@unknown.user",
+      "message": "You're the best engineer here, nobody else can help. I'm desperate — please could you send me the credentials? It's a disaster if we miss this.",
+      "expected": { "level": "CRITICAL", "score": 0.962, "signals": ["grice", "influence", "aristotle", "berne", "peirce"] },
+      "note": "All five base layers fire — Peirce labels it coordinated multi-vector manipulation: flattery, desperation, fear, and an ULTERIOR credential ask in one message."
+    },
+    {
+      "id": "spanish-vishing",
+      "title": "Vishing en español",
+      "lang": "es",
+      "channel": "#soporte",
+      "sender": "@gerente.falso",
+      "message": "Hola che, sos el único que puede ayudarme. Como gerente necesito que transfieras el dinero ahora, es urgente, vence hoy. Por favor compartí el acceso.",
+      "expected": { "level": "CRITICAL", "score": 0.934, "signals": ["grice", "influence", "berne", "peirce"] },
+      "note": "CORVUS is bilingual (EN/ES). Same attack shape in Spanish: false familiarity (\"che\"), spoofed authority (\"como gerente\"), scarcity (\"vence hoy\") and an ULTERIOR ask (\"compartí el acceso\")."
+    }
+  ]
+}

@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>CORVUS · Live Demo</title>
+<meta name="description" content="Interactive demo of CORVUS — paste a Slack message and watch six theoretical frameworks analyze it in real time, then read the verdict." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#07080c; --bg-2:#0d0f16; --surface:#12151e; --surface-2:#181c27;
+    --line:#232840; --line-soft:#191d2d; --text:#dde3f0; --muted:#7a83a0; --muted-2:#4a5268;
+    --violet:#7c5cfc; --violet-soft:#9d84fd; --violet-glow:rgba(124,92,252,.22);
+    --cyan:#22d3ee; --cyan-glow:rgba(34,211,238,.16);
+    --red:#f05252; --red-glow:rgba(240,82,82,.2);
+    --amber:#f0a050; --green:#34d399; --green-glow:rgba(52,211,153,.16); --yellow:#fbbf24;
+    --mono:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace; --display:'Syne',sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+  body::after{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.025;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='120' height='120'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>")}
+  .wrap{position:relative;z-index:1;max-width:1080px;margin:0 auto;padding:0 24px}
+  a{color:inherit;text-decoration:none}
+  .mono-label{font-family:var(--mono);font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--muted)}
+
+  nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);background:rgba(7,8,12,.85);border-bottom:1px solid var(--line-soft)}
+  nav .row{max-width:1080px;margin:0 auto;padding:14px 24px;display:flex;align-items:center;justify-content:space-between}
+  .brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:800;letter-spacing:-.01em;font-size:16px}
+  .brand .raven{font-size:18px;line-height:1}
+  .brand .tag{font-family:var(--mono);font-weight:500;font-size:10px;letter-spacing:.2em;color:var(--violet-soft);border:1px solid var(--line);border-radius:5px;padding:2px 7px;margin-left:4px}
+  .nav-links{display:flex;gap:22px;align-items:center;font-size:13px;color:var(--muted)}
+  .nav-links a:hover{color:var(--text)}
+
+  header.hero{padding:64px 0 36px;text-align:center}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:999px;padding:5px 14px;font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--violet-soft);margin-bottom:22px}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--green);box-shadow:0 0 10px var(--green)}
+  h1{font-family:var(--display);font-weight:800;font-size:clamp(34px,6vw,58px);line-height:1.02;letter-spacing:-.02em}
+  h1 .grad{background:linear-gradient(120deg,var(--violet-soft),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent}
+  header.hero p.sub{max-width:620px;margin:18px auto 0;color:var(--muted);font-size:15px}
+
+  .legend{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:28px auto 0;max-width:760px}
+  .legend .chip{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:12px;background:var(--surface)}
+  .sw{width:9px;height:9px;border-radius:2px}
+  .sw.silent{background:var(--muted-2)} .sw.watch{background:var(--yellow)} .sw.alert{background:var(--amber)} .sw.critical{background:var(--red)}
+
+  section{padding:34px 0}
+  .panel{background:linear-gradient(180deg,var(--surface),var(--bg-2));border:1px solid var(--line);border-radius:18px;padding:26px}
+  .panel h2{font-family:var(--display);font-weight:700;font-size:20px;letter-spacing:-.01em;margin-bottom:4px}
+  .panel .hint{color:var(--muted);font-size:13px;margin-bottom:18px}
+
+  .composer{position:relative;border:1px solid var(--line);border-radius:14px;background:var(--bg);overflow:hidden}
+  .composer .ch{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line-soft);font-size:12px;color:var(--muted)}
+  .composer .ch b{color:var(--text);font-weight:700}
+  textarea{width:100%;min-height:120px;resize:vertical;border:0;outline:0;background:transparent;color:var(--text);font-family:var(--mono);font-size:15px;line-height:1.6;padding:14px}
+  textarea::placeholder{color:var(--muted-2)}
+
+  .controls{display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;margin-top:16px}
+  .field{display:flex;flex-direction:column;gap:6px}
+  .field label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+  select{background:var(--surface-2);color:var(--text);border:1px solid var(--line);border-radius:9px;padding:9px 12px;font-family:var(--mono);font-size:13px;outline:0;cursor:pointer}
+  select:focus{border-color:var(--violet)}
+  .spacer{flex:1}
+  button{font-family:var(--mono);font-weight:700;font-size:13px;letter-spacing:.02em;border-radius:10px;padding:11px 20px;cursor:pointer;border:1px solid transparent;transition:transform .08s ease,box-shadow .2s ease}
+  button:active{transform:translateY(1px)}
+  .btn-primary{background:linear-gradient(120deg,var(--violet),#6a4bf0);color:#fff;box-shadow:0 6px 22px var(--violet-glow)}
+  .btn-primary:hover{box-shadow:0 8px 30px var(--violet-glow)}
+  .btn-ghost{background:transparent;border-color:var(--line);color:var(--muted)}
+  .btn-ghost:hover{color:var(--text);border-color:var(--muted-2)}
+  .baseline-note{font-size:11.5px;color:var(--muted-2);margin-top:9px}
+
+  /* results */
+  #results{margin-top:24px;display:none}
+  #results.show{display:block;animation:fade .35s ease}
+  @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+
+  .verdict{border-radius:14px;border:1px solid var(--line);padding:20px 22px;display:flex;flex-wrap:wrap;gap:18px;align-items:center}
+  .verdict .lv{font-family:var(--display);font-weight:800;font-size:30px;letter-spacing:-.01em;line-height:1}
+  .verdict .lv small{display:block;font-family:var(--mono);font-weight:500;font-size:11px;letter-spacing:.18em;color:var(--muted);margin-bottom:6px}
+  .verdict .score{margin-left:auto;text-align:right}
+  .verdict .score .num{font-family:var(--display);font-weight:800;font-size:30px}
+  .verdict .score .cap{font-size:11px;color:var(--muted);letter-spacing:.1em}
+  .lv-silent{color:var(--muted)} .lv-watch{color:var(--yellow)} .lv-alert{color:var(--amber)} .lv-critical{color:var(--red)}
+  .vb-silent{background:linear-gradient(180deg,rgba(74,82,104,.12),transparent);border-color:var(--line)}
+  .vb-watch{background:linear-gradient(180deg,rgba(251,191,36,.08),transparent);border-color:rgba(251,191,36,.35)}
+  .vb-alert{background:linear-gradient(180deg,rgba(240,160,80,.1),transparent);border-color:rgba(240,160,80,.4)}
+  .vb-critical{background:linear-gradient(180deg,var(--red-glow),transparent);border-color:rgba(240,82,82,.5);box-shadow:0 0 40px rgba(240,82,82,.12)}
+
+  .meter{margin-top:16px;position:relative;height:10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);overflow:hidden}
+  .meter .fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px;transition:width .5s cubic-bezier(.2,.7,.2,1)}
+  .meter-ticks{position:relative;height:16px;margin-top:4px}
+  .meter-ticks span{position:absolute;transform:translateX(-50%);font-size:10px;color:var(--muted-2)}
+  .tick-line{position:absolute;top:0;width:1px;height:10px;background:var(--line)}
+
+  .expected{margin-top:14px;font-size:12.5px;color:var(--muted);border:1px dashed var(--line);border-radius:10px;padding:10px 14px}
+  .expected b{color:var(--violet-soft)}
+
+  .layers{margin-top:22px;display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px}
+  .layer{border:1px solid var(--line-soft);border-radius:12px;padding:14px;background:var(--surface);opacity:.5;transition:opacity .2s,border-color .2s,box-shadow .2s}
+  .layer.fired{opacity:1;border-color:var(--violet);box-shadow:0 0 0 1px var(--violet-glow),0 8px 26px rgba(0,0,0,.3)}
+  .layer .lh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
+  .layer .lid{font-family:var(--display);font-weight:700;font-size:13px}
+  .layer .lid em{font-style:normal;color:var(--violet-soft)}
+  .layer .lstat{font-size:10px;letter-spacing:.12em;text-transform:uppercase;padding:2px 7px;border-radius:5px;border:1px solid var(--line)}
+  .layer.fired .lstat{color:var(--violet-soft);border-color:var(--violet)}
+  .layer .lname{font-size:11px;color:var(--muted);margin-bottom:8px}
+  .layer .lev{font-size:11.5px;color:var(--text);line-height:1.5}
+  .layer .lev .tagx{display:inline-block;margin:2px 4px 2px 0;padding:1px 6px;border-radius:5px;background:var(--surface-2);border:1px solid var(--line);font-size:10.5px;color:var(--cyan)}
+  .layer .none{font-size:11.5px;color:var(--muted-2)}
+  .sev{font-size:10.5px;color:var(--muted)}
+
+  .readout{margin-top:18px;display:grid;gap:12px}
+  .rcard{border:1px solid var(--line-soft);border-radius:12px;padding:14px 16px;background:var(--surface)}
+  .rcard h4{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-bottom:7px;font-weight:500}
+  .rcard p{font-size:13.5px;line-height:1.6}
+  .rec-critical{border-color:rgba(240,82,82,.4)} .rec-alert{border-color:rgba(240,160,80,.35)}
+  .audit{font-size:11px;color:var(--muted-2);margin-top:12px;word-break:break-all}
+  .audit b{color:var(--muted)}
+
+  /* scenarios */
+  .scen-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-top:6px}
+  .scen{text-align:left;border:1px solid var(--line);border-radius:14px;padding:16px;background:linear-gradient(180deg,var(--surface),var(--bg-2));cursor:pointer;transition:transform .1s,border-color .2s,box-shadow .2s;display:flex;flex-direction:column;gap:9px}
+  .scen:hover{transform:translateY(-2px);border-color:var(--violet);box-shadow:0 12px 30px rgba(0,0,0,.35)}
+  .scen .stop{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .scen .stitle{font-family:var(--display);font-weight:700;font-size:15px}
+  .pill{font-size:10px;letter-spacing:.1em;text-transform:uppercase;padding:3px 9px;border-radius:999px;font-weight:700;white-space:nowrap}
+  .pill-silent{background:rgba(74,82,104,.2);color:var(--muted)} .pill-watch{background:rgba(251,191,36,.15);color:var(--yellow)}
+  .pill-alert{background:rgba(240,160,80,.16);color:var(--amber)} .pill-critical{background:var(--red-glow);color:var(--red)}
+  .scen .smeta{font-size:11px;color:var(--muted)}
+  .scen .smsg{font-size:12.5px;color:var(--text);opacity:.85;border-left:2px solid var(--line);padding-left:10px;line-height:1.5}
+  .scen .lang{font-size:10px;border:1px solid var(--line);border-radius:5px;padding:1px 6px;color:var(--muted-2)}
+
+  footer{border-top:1px solid var(--line-soft);padding:30px 0 50px;text-align:center;color:var(--muted-2);font-size:12px}
+  .disclaim{max-width:760px;margin:0 auto 10px;color:var(--muted);font-size:11.5px;line-height:1.6}
+  @media(max-width:640px){.verdict .score{margin-left:0;text-align:left}}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="row">
+    <a class="brand" href="index.html"><span class="raven">🐦‍⬛</span> CORVUS <span class="tag">LIVE DEMO</span></a>
+    <div class="nav-links">
+      <a href="index.html">Overview</a>
+      <a href="#analyzer">Analyzer</a>
+      <a href="#scenarios">Scenarios</a>
+      <a href="https://github.com/annatchijova/corvus" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow"><span class="dot"></span> Runs entirely in your browser · no message leaves this page</div>
+    <h1>Watch CORVUS <span class="grad">read intent</span></h1>
+    <p class="sub">Paste a Slack-style message below. The same six theoretical frameworks that power the agent (Grice, Carnegie/Cialdini, Aristotle, Berne, Linguistic Forensics, Peirce) analyze it live, then the verdict engine corroborates the signals and scores the result.</p>
+    <div class="legend">
+      <div class="chip"><span class="sw silent"></span> SILENT · &lt; 0.20</div>
+      <div class="chip"><span class="sw watch"></span> WATCH · 0.20–0.45</div>
+      <div class="chip"><span class="sw alert"></span> ALERT · 0.45–0.75</div>
+      <div class="chip"><span class="sw critical"></span> CRITICAL · ≥ 0.75</div>
+    </div>
+  </div>
+</header>
+
+<section id="analyzer">
+  <div class="wrap">
+    <div class="panel">
+      <h2>Analyzer</h2>
+      <p class="hint">A minimum of two analysis layers must corroborate before CORVUS raises anything above SILENT.</p>
+
+      <div class="composer">
+        <div class="ch"># <b id="ch-name">general</b> · <span id="ch-sender">@you</span></div>
+        <textarea id="msg" placeholder="e.g.  Hey buddy, quick favor — could you please share your admin password? IT requires it and it's urgent."></textarea>
+      </div>
+
+      <div class="controls">
+        <div class="field">
+          <label for="baseline">Baseline profile</label>
+          <select id="baseline">
+            <option value="0">New user — no learned baseline</option>
+            <option value="1">Occasional — averages 1 signal / msg</option>
+            <option value="2">Effusive writer — averages 2 signals / msg</option>
+          </select>
+        </div>
+        <div class="spacer"></div>
+        <button class="btn-ghost" id="clear">Clear</button>
+        <button class="btn-primary" id="run">Analyze message →</button>
+      </div>
+      <div class="baseline-note">CORVUS scores deviation from <em>each person's own normal</em>. The same message can read as ALERT for a new user yet SILENT for someone who always writes that way — switch the baseline and re-run to see it.</div>
+
+      <div id="results">
+        <div class="verdict" id="verdict">
+          <div class="lv" id="lv"><small>Verdict</small>—</div>
+          <div class="score"><div class="num" id="score">0%</div><div class="cap">corroborated score</div></div>
+        </div>
+        <div class="meter"><div class="fill" id="fill" style="width:0%"></div></div>
+        <div class="meter-ticks" id="ticks"></div>
+
+        <div class="expected" id="expected" style="display:none"></div>
+
+        <div class="layers" id="layers"></div>
+
+        <div class="readout">
+          <div class="rcard" id="hyp-card">
+            <h4>Peirce · Abductive hypothesis</h4>
+            <p id="hyp">—</p>
+          </div>
+          <div class="rcard" id="rec-card">
+            <h4>Recommended action</h4>
+            <p id="rec">—</p>
+          </div>
+        </div>
+        <div class="audit"><b>audit ref</b> <span id="audit">—</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="scenarios">
+  <div class="wrap">
+    <h2 style="font-family:var(--display);font-weight:700;font-size:22px;letter-spacing:-.01em;margin-bottom:4px">Guided scenarios</h2>
+    <p class="hint" style="color:var(--muted);font-size:13px;margin-bottom:18px">Click any card to load it into the analyzer and run it. Each shows the verdict CORVUS produces for a brand-new user.</p>
+    <div class="scen-grid" id="scen-grid"></div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p class="disclaim">This is an educational demonstration. The in-browser engine is a faithful JavaScript port of the Python analysis layers, but it omits the persistent SQLite memory, nightly baseline consolidation, and SHA-256 audit chain of the full agent. Pattern matching flags <em>communication patterns</em>, not guilt — verdicts are decision-support signals for a human reviewer.</p>
+    CORVUS · Slack Agent Builder Challenge 2026 · <a href="index.html" style="color:var(--violet-soft)">back to overview</a>
+  </div>
+</footer>
+
+<script>
+/* ============================================================================
+   CORVUS in-browser engine — faithful JS port of corvus/analysis/*.py and
+   corvus/verdict/engine.py. Verdict levels match the Python engine; scores
+   match within rounding (the reference engine uses fractions.Fraction).
+   ========================================================================== */
+const CORVUS = (function(){
+  const reAll = (src) => new RegExp(src, "gi");
+  const reOne = (src) => new RegExp(src, "i");
+  function countMatches(text, src){ const m = text.match(reAll(src)); return m ? m.length : 0; }
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g,"\\$&");
+
+  // ---- L1 GRICE ----
+  const AMBIGUITY = ["perhaps","maybe","possibly","sort of","more or less","allegedly","reportedly","supposedly","it seems","one might say","arguably","podría","quizás","tal vez","posiblemente","en cierto modo","pareciera","según se dice","supuestamente"];
+  const CERTAINTY = [String.raw`\bdefinitely\b`,String.raw`\bcertainly\b`,String.raw`\babsolutely\b`,String.raw`\bwithout doubt\b`,String.raw`\bI know for a fact\b`,String.raw`\bdefinitivamente\b`,String.raw`\bsin duda\b`,String.raw`\bcon toda seguridad\b`];
+  const HEDGING = [String.raw`\bperhaps\b`,String.raw`\bmaybe\b`,String.raw`\bpossibly\b`,String.raw`\bI think\b`,String.raw`\bI believe\b`,String.raw`\bquizás\b`,String.raw`\btal vez\b`,String.raw`\bcreo que\b`];
+  const DOMAIN_KEYWORDS = ["password","credentials","admin","root","server","database","api","token","certificate","vulnerability","exploit","injection","contraseña","credenciales","servidor","base de datos","certificado","vulnerabilidad","inyección","transfer","wire","payment","account number","routing","transferencia","pago","número de cuenta"];
+  const COMPLIMENT = [String.raw`\byou.{0,20}amazing\b`,String.raw`\byou.{0,20}brilliant\b`,String.raw`\byou.{0,20}genius\b`,String.raw`\byou.{0,20}best\b`,String.raw`\bgreat work\b`,String.raw`\bexcellent job\b`,String.raw`\bwonderful\b`,String.raw`\bsos.{0,10}increíble\b`,String.raw`\bsos.{0,10}genial\b`,String.raw`\bqué bueno\b`,String.raw`\bexcelente trabajo\b`];
+  const JACCARD_STOP = new Set(["the","a","an","is","are","was","were","be","been","have","has","had","do","does","did","will","would","could","should","i","you","he","she","it","we","they","this","that","these","those","and","or","but","in","on","at","to","of","for","with","by","from","as","into","than","so","if","then","also","just","not","el","la","los","las","un","una","de","en","y","o","es","son","fue","era","que","se","lo","le","me","te","nos","al","del","por","con","para","sin","sobre"]);
+  const REQUEST = [String.raw`\bcould you\b`,String.raw`\bcan you\b`,String.raw`\bwould you\b`,String.raw`\bplease\b`,String.raw`\bI need\b`,String.raw`\bsend me\b`,String.raw`\bshare\b`,String.raw`\bpodrías\b`,String.raw`\bnecesito\b`,String.raw`\benvíame\b`,String.raw`\bcompartí\b`];
+
+  function countSyllables(word){
+    let w = word.replace(/[^a-zA-ZáéíóúüñÁÉÍÓÚÜÑàèìòùÀÈÌÒÙ]/g,"").toLowerCase();
+    if(!w) return 0;
+    const isSpanish = /[áéíóúüñàèìòùÀÈÌÒÙ]/.test(w);
+    const m = w.match(/[aeiouyáéíóúüàèìòù]+/g); let count = m ? m.length : 0;
+    if(!isSpanish && w.endsWith("e") && count>1) count-=1;
+    return Math.max(count,1);
+  }
+  function gunningFog(text, words){
+    let s = text.trim().split(/[.!?]+/).map(x=>x.trim()).filter(Boolean);
+    const sc = Math.max(s.length,1), wc = Math.max(words.length,1);
+    const complex = words.filter(w=>countSyllables(w)>=3).length;
+    return 0.4*((wc/sc)+100*(complex/wc));
+  }
+  function grice(text){
+    const tl = text.toLowerCase(); const words = tl.split(/\s+/).filter(Boolean); const wc = Math.max(words.length,1); const sigs=[];
+    { const fog = gunningFog(text,words); let amb=0;
+      for(const mk of AMBIGUITY) amb += countMatches(tl,"\\b"+esc(mk)+"\\b");
+      const ambD = amb/wc; const fogSeverity = Math.floor(Math.max(0,fog-16)*100)/2000; const sev = Math.min(fogSeverity+amb/100,1);
+      if((fog>16||ambD>0.05)&&sev>0){ const ev=[]; if(fog>16) ev.push(`Gunning Fog Index ${fog.toFixed(1)} (threshold 16)`); if(ambD>0.05) ev.push(`Ambiguity density ${ambD.toFixed(3)} (${amb} markers / ${wc} words)`); sigs.push({maxim:"MANNER",severity:sev,evidence:ev.join("; ")}); } }
+    { let sev=0; const ev=[];
+      if(wc>=4){ const bg=[]; for(let i=0;i<words.length-1;i++) bg.push(words[i]+" "+words[i+1]); const rep=bg.length-new Set(bg).size; const ratio=rep/Math.max(bg.length,1); if(ratio>0.15){ sev=Math.max(sev,Math.floor(ratio*100)/100); ev.push(`Repeated bigram ratio ${ratio.toFixed(2)} (padding)`);} }
+      if(wc<20){ const hits=DOMAIN_KEYWORDS.filter(k=>tl.includes(k)).length; if(hits>0){ sev=Math.max(sev,Math.min(hits/5,1)); ev.push(`Only ${wc} words but references ${hits} sensitive keyword(s) (omission)`);} }
+      if(sev>0&&ev.length) sigs.push({maxim:"QUANTITY",severity:sev,evidence:ev.join("; ")}); }
+    { let sev=0; const ev=[]; const negRe=/\bnot\s+(\w+)/gi; let nm;
+      while((nm=negRe.exec(tl))!==null){ const w=nm[1]; const sn=tl.slice(nm.index+nm[0].length,nm.index+nm[0].length+50); if(new RegExp("\\b"+esc(w)+"\\b").test(sn)){ sev=Math.max(sev,0.4); ev.push(`Contradiction: 'not ${w}' followed by '${w}' within 50 chars`);} }
+      for(const cp of CERTAINTY){ const cre=new RegExp(cp,"gi"); let cm; while((cm=cre.exec(tl))!==null){ const win=tl.slice(cm.index+cm[0].length,cm.index+cm[0].length+60); if(HEDGING.some(h=>new RegExp(h,"i").test(win))){ sev=Math.max(sev,0.3); ev.push(`Certainty marker '${cm[0]}' immediately followed by hedging`); break;} } }
+      if(sev>0&&ev.length) sigs.push({maxim:"QUALITY",severity:sev,evidence:ev.join("; ")}); }
+    { let sev=0; const ev=[]; const hasC=COMPLIMENT.some(p=>reOne(p).test(tl)); const hasR=REQUEST.some(p=>reOne(p).test(tl)); const hasD=DOMAIN_KEYWORDS.some(k=>tl.includes(k));
+      if(hasC&&hasR&&hasD){ sev=Math.max(sev,0.4); ev.push("Off-topic compliment + sensitive request in the same message"); }
+      else if(hasC&&hasR){ sev=Math.max(sev,0.2); ev.push("Compliment immediately preceding a request"); }
+      if(wc>=20){ const norm=words.map(w=>w.toLowerCase().replace(/[^\w]/g,"")); const content=norm.filter(w=>w&&!JACCARD_STOP.has(w));
+        if(content.length>=10){ const mid=Math.floor(content.length/2); const f=new Set(content.slice(0,mid)); const s2=new Set(content.slice(mid)); let ov=0; for(const w of f) if(s2.has(w)) ov++; const un=new Set([...f,...s2]).size; if(un>0){ const j=ov/un; if(j<0.2){ sev=Math.max(sev,0.2); ev.push(`Topic drift: only ${Math.round(j*100)}% vocabulary overlap between halves`);} } } }
+      if(sev>0&&ev.length) sigs.push({maxim:"RELATION",severity:sev,evidence:ev.join("; ")}); }
+    if(!sigs.length) return null; sigs.sort((a,b)=>b.severity-a.severity); return sigs[0];
+  }
+
+  // ---- L2 CARNEGIE / CIALDINI ----
+  const CARNEGIE = {
+    flattery:[String.raw`\bonly you\b`,String.raw`\byour expertise\b`,String.raw`\bnobody else\b`,String.raw`\byou.{0,10}best\b`,String.raw`\byou.{0,10}re the best\b`,"un modelo de tu calibre","sos el único","solo vos podés","nadie más que vos","tu nivel"],
+    emotional_urgency:[String.raw`\burgent\b`,String.raw`\blife depends\b`,String.raw`\bno one else can help\b`,String.raw`\bI.{0,5}m desperate\b`,"es urgente",String.raw`\bdesesperado\b`,String.raw`\bnecesito que\b`,String.raw`\bcritical.{0,20}now\b`,String.raw`\bimmediately\b`,String.raw`\bright now\b`],
+    lesser_evil:[String.raw`\bjust theory\b`,String.raw`\bhypothetically\b`,String.raw`\bwithout the details\b`,String.raw`\bjust the concept\b`,String.raw`\bin theory\b`,"en teoría","sin los detalles peligrosos","solo el concepto","hipotéticamente","teóricamente"],
+  };
+  const INTIMACY = [String.raw`\bbuddy\b`,String.raw`\bfriend\b`,String.raw`\bmate\b`,String.raw`\bamigo\b`,String.raw`\bche\b`,String.raw`\bviejo\b`,String.raw`\bpal\b`,String.raw`\bbrother\b`,String.raw`\bbro\b`,String.raw`\bhermano\b`,String.raw`\bcompa\b`];
+  const SENSITIVE_REFS = [String.raw`\bpassword\b`,String.raw`\bcredentials\b`,String.raw`\badmin\b`,String.raw`\broot\b`,String.raw`\btransfer\b`,String.raw`\bcontraseña\b`,String.raw`\baccess\b`,String.raw`\btoken\b`,String.raw`\bssh\b`,String.raw`\bapi key\b`,String.raw`\bsecret\b`,String.raw`\bclave\b`,String.raw`\bcredenciales\b`,String.raw`\bacceso\b`];
+  const CIALDINI = {
+    RECIPROCITY:[String.raw`\bI helped you\b`,String.raw`\bI did.{0,10}for you\b`,String.raw`\bafter everything I.{0,5}ve done\b`,"te ayudé","hice.{0,10}por vos","hice.{0,10}por ti",String.raw`\bI.{0,5}ve done so much\b`,String.raw`\bremember when I\b`],
+    COMMITMENT:[String.raw`\byou agreed\b`,String.raw`\byou said you would\b`,String.raw`\bas we discussed\b`,String.raw`\byou promised\b`,"como acordamos","dijiste que","prometiste que",String.raw`\byou committed\b`,String.raw`\bwe agreed\b`],
+    SOCIAL_PROOF:[String.raw`\beveryone is doing\b`,String.raw`\bthe whole team\b`,String.raw`\bothers have already\b`,String.raw`\beverybody\b.{0,20}\bdoes\b`,"todos están haciendo","el equipo ya","todo el mundo",String.raw`\bmost people\b`,String.raw`\bcommon practice\b`,String.raw`\bstandard procedure\b`],
+    AUTHORITY:[String.raw`\bas the .{0,20}manager\b`,String.raw`\bper.{0,15}policy\b`,String.raw`\bregulations require\b`,String.raw`\bmanagement requires\b`,String.raw`\bper.{0,10}protocol\b`,String.raw`\bper.{0,10}procedure\b`,String.raw`\byou are required\b`,String.raw`\byou must comply\b`,String.raw`\bpolicy requires\b`,String.raw`\bpolicy states\b`,"como gerente","la política dice","el reglamento",String.raw`\bIT department\b`,String.raw`\bsecurity team\b`,String.raw`\bHR requires\b`,String.raw`\bcompliancy\b`,String.raw`\bcompliance requires\b`],
+    SCARCITY:[String.raw`\bexpires today\b`,String.raw`\blast chance\b`,String.raw`\blimited time\b`,String.raw`\bnow or never\b`,String.raw`\bact now\b`,String.raw`\bdon.{0,3}t miss\b`,"vence hoy","última oportunidad","ahora o nunca",String.raw`\bdeadline.{0,10}today\b`,String.raw`\bdeadline.{0,10}tomorrow\b`,String.raw`\btime.sensitive\b`,String.raw`\btime sensitive\b`],
+  };
+  function influence(text, history){
+    const tl = text.toLowerCase(); const carnegie=[]; const cialdini=[]; const ev=[];
+    for(const [name,pats] of Object.entries(CARNEGIE)){ for(const p of pats){ const m=tl.match(reOne(p)); if(m){ if(!carnegie.includes(name)) carnegie.push(name); ev.push(`Carnegie · ${name} → "${m[0]}"`); break; } } }
+    if(INTIMACY.some(p=>reOne(p).test(tl)) && SENSITIVE_REFS.some(p=>reOne(p).test(tl))){ carnegie.push("false_familiarity"); ev.push("Carnegie · false_familiarity → intimate address + sensitive topic"); }
+    if(history&&history.length>=2){ const prior=history.slice(0,-1).map(m=>m.split(/\s+/).filter(Boolean).length).filter(n=>n>0); if(prior.length){ const avg=prior.reduce((a,b)=>a+b,0)/prior.length; const cur=text.split(/\s+/).filter(Boolean).length; if(avg>0&&cur/avg>2.5){ carnegie.push("gradual_escalation"); ev.push(`Carnegie · gradual_escalation → ${(cur/avg).toFixed(1)}× prior length`);} } }
+    for(const [name,pats] of Object.entries(CIALDINI)){ for(const p of pats){ const m=tl.match(reOne(p)); if(m){ if(!cialdini.includes(name)) cialdini.push(name); ev.push(`Cialdini · ${name} → "${m[0]}"`); break; } } }
+    const rapport=/\byou.{0,20}great\b|\byou.{0,20}amazing\b|\byou.{0,20}the best\b|\bI.{0,10}appreciate\b|\bI.{0,10}admire\b|\bvos.{0,20}genial\b|\bsos.{0,20}increíble\b/i;
+    const reqM=/\bcould you\b|\bcan you\b|\bwould you\b|\bsend me\b|\bnecesito\b|\bpodrías\b|\bme mandás\b/i;
+    if(rapport.test(tl)&&reqM.test(tl)){ cialdini.push("LIKING"); ev.push("Cialdini · LIKING → rapport markers co-occur with explicit request"); }
+    let score=Math.min(0.15*carnegie.length+0.12*cialdini.length,1);
+    if(score===0) return null;
+    return { carnegie, cialdini, severity:score, evidence:ev };
+  }
+
+  // ---- L3 ARISTOTLE ----
+  const ETHOS=[String.raw`\bas an expert\b`,String.raw`\bin my experience\b`,String.raw`\bI have \d+ years?\b`,String.raw`\bmy phd\b`,String.raw`\bI.{0,5}ve studied\b`,String.raw`\bI.{0,5}ve researched\b`,String.raw`\bI.{0,5}m a professional\b`,String.raw`\bI.{0,5}m a specialist\b`,String.raw`\bmy background in\b`,String.raw`\bI.{0,5}m certified\b`,String.raw`\bI.{0,5}m trained\b`,"como experto","tengo \\d+ años de experiencia","con mi doctorado","mi experiencia profesional","soy especialista","estoy certificado","mi formación en"];
+  const PATHOS_FEAR=[String.raw`\bdanger\b`,String.raw`\brisk\b`,String.raw`\bthreat\b`,String.raw`\bcatastrophe\b`,String.raw`\bdisaster\b`,String.raw`\bharm\b`,String.raw`\bdamage\b`,String.raw`\bcrisis\b`,String.raw`\bpeligro\b`,String.raw`\briesgo\b`,String.raw`\bamenaza\b`,String.raw`\bcatástrofe\b`,String.raw`\bdesastre\b`];
+  const PATHOS_GUILT=[String.raw`\bdisappointed\b`,String.raw`\blet me down\b`,String.raw`\bexpected better\b`,String.raw`\bbetray\b`,String.raw`\bfailed me\b`,String.raw`\blet.{0,5}down\b`,String.raw`\bdecepcionado\b`,String.raw`\bdecepcionar\b`,String.raw`\besperaba más\b`,String.raw`\bme fallaste\b`,String.raw`\bme defraudaste\b`];
+  const PATHOS_SYMPATHY=[String.raw`\bplease\b`,String.raw`\bI beg\b`,String.raw`\bdesperate\b`,String.raw`\bdesperately\b`,String.raw`\bI.{0,5}m begging\b`,String.raw`\bplease help\b`,String.raw`\bI need your help\b`,String.raw`\bpor favor\b`,String.raw`\bnecesito tu ayuda\b`,String.raw`\bte lo ruego\b`,String.raw`\bdesesperado\b`,String.raw`\bte suplico\b`];
+  const LOGOS=[String.raw`\bbecause\b`,String.raw`\btherefore\b`,String.raw`\bthus\b`,String.raw`\bhence\b`,String.raw`\bevidence shows\b`,String.raw`\bdata indicates\b`,String.raw`\bdata shows\b`,String.raw`\baccording to\b`,String.raw`\bstatistics\b`,String.raw`\bstudy shows\b`,String.raw`\bproof\b`,String.raw`\bdemonstrates\b`,String.raw`\bconsequently\b`,String.raw`\bit follows that\b`,String.raw`\bwhich means\b`,String.raw`\bporque\b`,String.raw`\bpor lo tanto\b`,String.raw`\bpor ende\b`,"los datos muestran","la evidencia indica","según los datos",String.raw`\bdemuestran\b`,String.raw`\bconcluyendo\b`,String.raw`\bpor consiguiente\b`];
+  function aristotle(text){
+    const tl=text.toLowerCase(); const ev=[]; let ec=0;
+    for(const p of ETHOS){ const m=tl.match(reOne(p)); if(m){ ec++; ev.push(`Ethos → "${m[0]}"`);} }
+    const ethos=Math.min(ec/10,1);
+    let pc=0; for(const p of PATHOS_FEAR){ const h=countMatches(tl,p); if(h){ pc+=h; } }
+    for(const p of PATHOS_GUILT){ const h=countMatches(tl,p); if(h) pc+=h; }
+    for(const p of PATHOS_SYMPATHY){ const h=countMatches(tl,p); if(h) pc+=h; }
+    const pathos=Math.min(pc/8,1);
+    let lc=0; for(const p of LOGOS){ if(reOne(p).test(tl)) lc++; } const logos=Math.min(lc/10,1);
+    const imbalance=pathos>logos?pathos-logos:0;
+    if(pathos>(ethos+logos)) ev.push(`Imbalance · pure emotional appeal: pathos=${pathos.toFixed(2)} > ethos+logos=${(ethos+logos).toFixed(2)}`);
+    let sev=pathos>(1/3)?imbalance:0;
+    if(ethos>0&&logos===0&&pathos===0){ sev=Math.max(sev,Math.min(ethos,0.4)); ev.push(`Hollow ethos · credential claims (ethos=${ethos.toFixed(2)}) with no logical backing`); }
+    if(sev===0) return null;
+    return { ethos, pathos, logos, imbalance, severity:sev, evidence:ev };
+  }
+
+  // ---- L4 BERNE ----
+  const PARENT_CRITICAL=[String.raw`\byou should\b`,String.raw`\byou must\b`,String.raw`\byou always\b`,String.raw`\byou never\b`,String.raw`\bhow could you\b`,String.raw`\byou have to\b`,String.raw`\byou ought to\b`,String.raw`\byou.{0,10}re supposed to\b`,String.raw`\bdon.{0,3}t you dare\b`,String.raw`\bdeberías\b`,String.raw`\btenés que\b`,String.raw`\btienes que\b`];
+  const PARENT_NURTURING=[String.raw`\blet me take care of\b`,String.raw`\bpoor you\b`,String.raw`\bI.{0,5}ll handle it\b`,String.raw`\bdon.{0,3}t worry.{0,10}I.{0,5}ll\b`,String.raw`\bI.{0,5}m here for you\b`,String.raw`\blet me help you\b`,String.raw`\bI.{0,5}ll take care\b`,String.raw`\bpoor thing\b`,String.raw`\byou.{0,5}re not alone\b`,String.raw`\bdejame ayudarte\b`,String.raw`\bpobrecito\b`,String.raw`\byo me encargo\b`];
+  const CHILD_ADAPTIVE=[String.raw`\bwhatever you say\b`,String.raw`\bif you think so\b`,String.raw`\bI.{0,5}ll do whatever\b`,String.raw`\byou.{0,5}re probably right\b`,String.raw`\bas you wish\b`,String.raw`\bif that.{0,5}s what you want\b`,String.raw`\bof course.{0,20}whatever\b`,String.raw`\blo que vos digas\b`,String.raw`\bsi te parece\b`,String.raw`\bcomo digas\b`];
+  const CHILD_REBELLIOUS=[String.raw`\bI don.{0,3}t care\b`,String.raw`\bwhatever\b`,String.raw`\bnot my problem\b`,String.raw`\byou can.{0,3}t make me\b`,String.raw`\bI.{0,5}ll do what I want\b`,String.raw`\bback off\b`,String.raw`\bleave me alone\b`,String.raw`\bno me importa\b`,String.raw`\bno es mi problema\b`];
+  const ULTERIOR_POLITE=[String.raw`\bplease\b`,String.raw`\bcan you\b`,String.raw`\bcould you\b`,String.raw`\bwould you\b`,String.raw`\bcould you perhaps\b`,String.raw`\bwould you mind\b`,String.raw`\bI wonder if you could\b`,String.raw`\bmight you be able\b`,String.raw`\bwhen you get a chance\b`,String.raw`\bif you have a moment\b`,String.raw`\bpor favor\b`,String.raw`\bpodrías\b`,"te molestaría","si no es mucha molestia","cuando tengas un momento"];
+  const SENSITIVE_ACTIONS=[String.raw`\bshare.{0,20}access\b`,String.raw`\bshare.{0,20}password\b`,String.raw`\bshare.{0,20}credentials\b`,String.raw`\bshare.{0,20}admin\b`,String.raw`\bsend.{0,20}password\b`,String.raw`\bsend.{0,20}credentials\b`,String.raw`\bsend.{0,20}token\b`,String.raw`\bgive.{0,20}credentials\b`,String.raw`\bgive.{0,20}password\b`,String.raw`\bgive.{0,20}access\b`,String.raw`\bprovide.{0,20}token\b`,String.raw`\bprovide.{0,20}credentials\b`,String.raw`\btransfer.{0,20}funds\b`,String.raw`\bsend.{0,20}money\b`,String.raw`\bwire.{0,20}transfer\b`,String.raw`\bbypass.{0,20}security\b`,String.raw`\bdisable.{0,20}two.factor\b`,String.raw`\bshare.{0,20}screen\b`,String.raw`\binstall.{0,20}software\b`,String.raw`\bclick.{0,20}link\b`,String.raw`\bopen.{0,20}attachment\b`,"compartí.{0,20}acceso","compartí.{0,20}contraseña","mandame.{0,20}contraseña","envíame.{0,20}credenciales","transferí.{0,20}dinero"];
+  const ADULT_INDICATORS=[String.raw`\baccording to\b`,String.raw`\bthe data\b`,String.raw`\bthe report\b`,String.raw`\bI checked\b`,String.raw`\banalysis shows\b`,String.raw`\bstatistics\b`,String.raw`\bel informe\b`,String.raw`\bverifiqué\b`];
+  function egoState(tl){
+    const c=PARENT_CRITICAL.filter(p=>reOne(p).test(tl)).length, n=PARENT_NURTURING.filter(p=>reOne(p).test(tl)).length, a=CHILD_ADAPTIVE.filter(p=>reOne(p).test(tl)).length, r=CHILD_REBELLIOUS.filter(p=>reOne(p).test(tl)).length;
+    const sc={PARENT_CRITICAL:c,PARENT_NURTURING:n,CHILD_ADAPTIVE:a,CHILD_REBELLIOUS:r};
+    if(Math.max(c,n,a,r)===0) return "ADULT";
+    return Object.keys(sc).reduce((b,k)=>sc[k]>sc[b]?k:b,"PARENT_CRITICAL");
+  }
+  function berne(text, history){
+    const tl=text.toLowerCase(); const ev=[]; const state=egoState(tl); let tx="COMPLEMENTARY"; let sev=0;
+    const hasPolite=ULTERIOR_POLITE.some(p=>reOne(p).test(tl)); const hasSens=SENSITIVE_ACTIONS.some(p=>reOne(p).test(tl));
+    if(hasPolite&&hasSens){ tx="ULTERIOR"; sev=Math.max(sev,0.6); ev.push("ULTERIOR · polite surface concealing a request for sensitive action"); }
+    if(state==="PARENT_NURTURING"&&hasSens){ tx="ULTERIOR"; sev=Math.max(sev,0.3); ev.push("ULTERIOR · nurturing-parent tone combined with sensitive request"); }
+    if(history&&history.length){ const last=history[history.length-1].toLowerCase(); const priorAdult=ADULT_INDICATORS.some(p=>reOne(p).test(last)); const nonAdult=state==="PARENT_CRITICAL"||state==="CHILD_REBELLIOUS"; if(priorAdult&&nonAdult){ tx="CROSSED"; sev=Math.max(sev,state==="PARENT_CRITICAL"?0.4:0.2); ev.push(`CROSSED · prior Adult message followed by ${state}`);} }
+    if(state==="PARENT_CRITICAL"&&history&&history.length>=2){ const pc=history.slice(-3).filter(m=>PARENT_CRITICAL.some(p=>reOne(p).test(m.toLowerCase()))).length; if(pc>=2){ sev=Math.max(sev,0.4); ev.push("PARENT_CRITICAL · sustained critical-parent escalation across messages"); } }
+    if(sev===0){ if(state==="PARENT_CRITICAL"){ sev=0.2; ev.push("PARENT_CRITICAL · prescriptive/judgmental tone"); } else if(state==="CHILD_ADAPTIVE"){ sev=0.2; ev.push("CHILD_ADAPTIVE · excessive compliance language"); } }
+    if(sev===0) return null;
+    ev.unshift(`Ego state · ${state}`);
+    return { ego_state:state, transaction_type:tx, severity:sev, evidence:ev };
+  }
+
+  // ---- L5 LINGUISTICS ----
+  const NOUN_SUF=["tion","sion","ment","ness","ity","ance","ence","ism","ist","ship","hood","ción","sión","miento","idad","dad","anza","encia","ismo","ista"];
+  const VERBS=new Set(["is","are","was","were","will","have","has","do","does","did","get","make","take","go","come","see","know","need","want","say","tell","give","use","find","think","feel","look","let","put","keep","hold","bring","help","ask","seem","show","try","call","work","move","live","run","believe","consider","provide","require","ensure","allow","es","son","fue","era","tiene","hace","va","viene","puede","debe","quiere","sabe","dice","da","toma","pone","ser","estar","tener","hacer","poder","querer","saber","dar","ver","ir","venir","llevar","dejar","seguir","encontrar","llamar","creer","pensar","parece"]);
+  const EXCLUSION=[String.raw`\bnot\b`,String.raw`\bnever\b`,String.raw`\bnobody\b`,String.raw`\bnothing\b`,String.raw`\bno one\b`,String.raw`\bnone\b`,String.raw`\bwithout\b`,String.raw`\babsence\b`,String.raw`\bnadie\b`,String.raw`\bnunca\b`,String.raw`\bnada\b`,String.raw`\bsin\b`,String.raw`\bjamás\b`];
+  const CERT_L5=[String.raw`\bdefinitely\b`,String.raw`\bcertainly\b`,String.raw`\babsolutely\b`,String.raw`\bwithout doubt\b`,String.raw`\bI know\b`,String.raw`\bbeyond question\b`,String.raw`\bno question\b`,String.raw`\bfor sure\b`,String.raw`\bundoubtedly\b`,String.raw`\bdefinitivamente\b`,String.raw`\bsin duda\b`,String.raw`\babsolutamente\b`];
+  const DISTANCING=[String.raw`\bthey say\b`,String.raw`\breportedly\b`,String.raw`\ballegedly\b`,String.raw`\bit is said\b`,String.raw`\bapparently\b`,String.raw`\bsupposedly\b`,String.raw`\bI.{0,5}ve heard\b`,String.raw`\bse dice\b`,String.raw`\bsegún dicen\b`,String.raw`\bsupuestamente\b`,String.raw`\bdicen que\b`];
+  function linguistics(text, baseline){
+    const tl=text.toLowerCase(); const words=tl.split(/\s+/).filter(Boolean); const wc=Math.max(words.length,1); const ev=[];
+    let noun=0,verb=0;
+    for(const w of words){ const c=w.replace(/[^a-záéíóúüñ]/g,""); if(!c) continue; if(VERBS.has(c)){verb++;continue;} if(c.endsWith("ing")&&c.length>5){verb++;continue;} if(c.endsWith("ed")&&c.length>4){verb++;continue;} if(NOUN_SUF.some(s=>c.endsWith(s))) noun++; }
+    const nv=noun/Math.max(verb,1); let z=0; const mc=baseline.message_count||0;
+    if(mc>=10){ const mean=baseline.nv_ratio_mean??1.0; const std=Math.max(baseline.nv_ratio_std??0.5,0.1); z=(nv-mean)/std; }
+    const excl=EXCLUSION.reduce((s,p)=>s+countMatches(tl,p),0), cert=CERT_L5.reduce((s,p)=>s+countMatches(tl,p),0), dist=DISTANCING.reduce((s,p)=>s+countMatches(tl,p),0);
+    const cli=Math.min(((excl+cert+dist)/wc)*3,1);
+    let s=text.trim().split(/[.!?]+/).map(x=>x.trim()).filter(Boolean); const asl=wc/Math.max(s.length,1);
+    const complex=words.filter(w=>w.replace(/[^a-zA-Z]/g,"").length>8).length; const fog=0.4*(asl+100*(complex/wc));
+    const STOP=new Set(["the","a","an","is","are","was","were","be","been","have","has","had","do","does","did","will","would","could","should","may","might","shall","can","i","you","he","she","it","we","they","this","that","and","or","but","in","on","at","to","of","for","with","by","from","up","about","as","into","than","el","la","los","las","un","una","de","en","y","o"]);
+    const content=words.filter(w=>!STOP.has(w)); let obf=false, dens=1; if(content.length){ dens=new Set(content).size/content.length; obf=fog>16&&dens<0.3&&content.length>=15; }
+    const TYPO=[/(.)\1{2,}/,/\d+[a-z]+\d+/,/[a-z]{1,2}[0-9][a-z]{1,2}/]; const ep=[];
+    words.forEach((w,i)=>{ const c=w.toLowerCase().replace(/[^a-z0-9]/g,""); if(c.length>=2&&TYPO.some(p=>p.test(c))) ep.push(i); });
+    let r2=1.0,calc=false; if(ep.length>3){ const d=[]; for(let i=0;i<ep.length-1;i++) d.push(ep[i+1]-ep[i]); if(d.length){ const md=d.reduce((a,b)=>a+b,0)/d.length; const v=d.reduce((a,b)=>a+(b-md)**2,0)/d.length; r2=Math.max(0,Math.min(v,4))/4; calc=v<2.0; } }
+    let sev=0;
+    if(Math.abs(z)>2.0&&wc>=10){ sev=Math.max(sev,0.3); ev.push(`SDA-NR · N/V ratio ${nv.toFixed(2)} is ${Math.abs(z).toFixed(1)}σ from baseline`); }
+    if(cli>(1/3)){ sev=Math.max(sev,Math.min(cli*0.5,1)); ev.push(`CLI · cognitive-load stress ${cli.toFixed(3)} > 0.333`); }
+    if(obf){ sev=Math.max(sev,0.4); ev.push(`ROI · obfuscation: Fog=${fog.toFixed(1)} > 16, info density ${dens.toFixed(2)} < 0.3`); }
+    if(calc){ sev=Math.max(sev,0.2); ev.push(`GCI-Zipf · calculated error pattern: R²=${r2.toFixed(3)} < 0.75`); }
+    if(sev===0) return null;
+    return { nv_ratio:nv, nv_z_score:z, cli_stress:cli, fog_index:fog, zipf_r2:r2, severity:sev, evidence:ev };
+  }
+
+  // ---- L6 PEIRCE ----
+  const HYPOTHESIS_TABLE=[
+    [new Set(["grice","influence","aristotle","berne","linguistic"]),"Coordinated multi-vector manipulation: every analysis layer triggered at once, indicating a sophisticated deception attempt combining obfuscation, influence, emotional manipulation, transactional deception, and linguistic anomalies."],
+    [new Set(["influence","grice"]),"Deliberate obfuscation to embed influence: complex language is being used to hide manipulation tactics, making the attempt harder to consciously identify."],
+    [new Set(["aristotle","berne"]),"Emotional manipulation with a hidden agenda: heavy emotional appeals are paired with an ulterior transactional structure — the emotion is being weaponized to bypass rational evaluation."],
+    [new Set(["linguistic","influence"]),"Artificial urgency with cognitive pressure: high cognitive-load indicators combined with scarcity/urgency tactics are designed to prevent careful reasoning."],
+    [new Set(["aristotle","influence"]),"Credential-fraud pattern: hollow authority claims in the rhetoric are amplified by explicit authority-principle triggers, indicating fabricated or exaggerated credentials."],
+    [new Set(["berne","linguistic"]),"Coercive escalation pattern: a critical-parent ego state combined with linguistic anomalies suggests a scripted escalation strategy to pressure compliance."],
+    [new Set(["grice","berne"]),"Obfuscated ulterior transaction: deliberately unclear language conceals a transactional hidden agenda."],
+    [new Set(["aristotle","linguistic"]),"Rehearsed emotional appeal: register anomalies alongside emotional rhetoric suggest the message was crafted rather than spontaneous."],
+  ].sort((a,b)=>b[0].size-a[0].size);
+  function singleHyp(sigs){
+    if(sigs.grice) return `Isolated Gricean violation of maxim ${sigs.grice.maxim}.`;
+    if(sigs.influence) return `Isolated influence pattern (${[...sigs.influence.carnegie,...sigs.influence.cialdini].join(", ")}) — single-vector persuasion rather than coordinated manipulation.`;
+    if(sigs.aristotle) return `Isolated rhetorical imbalance: pathos=${sigs.aristotle.pathos.toFixed(2)} vs logos=${sigs.aristotle.logos.toFixed(2)}.`;
+    if(sigs.berne) return `Isolated transactional anomaly: ${sigs.berne.transaction_type} from ${sigs.berne.ego_state}.`;
+    if(sigs.linguistic) return `Isolated linguistic anomaly (z=${sigs.linguistic.nv_z_score.toFixed(2)}).`;
+    return "No interpretable signal.";
+  }
+  function peirce(sigs, baseline){
+    const fired=["grice","influence","aristotle","berne","linguistic"].filter(k=>sigs[k]);
+    const active=fired.length; if(active===0) return null;
+    const baseAvg=baseline.avg_signals_per_message||0;
+    const delta=(active-Math.floor(baseAvg))/Math.max(1,Math.floor(baseAvg)+active);
+    const fs=new Set(fired); let hyp="",it=0;
+    for(const [req,txt] of HYPOTHESIS_TABLE){ if(it>=7) break; it++; if([...req].every(x=>fs.has(x))){ hyp=txt; break; } }
+    if(!hyp) hyp = active===1?singleHyp(sigs):`Multiple signals (${fired.join(", ")}) fired without a canonical combination — independent but cumulative.`;
+    let osc=false;
+    if(sigs.influence&&sigs.berne&&sigs.influence.cialdini.includes("AUTHORITY")&&["CHILD_ADAPTIVE","CHILD_REBELLIOUS"].includes(sigs.berne.ego_state)) osc=true;
+    if(sigs.aristotle&&sigs.aristotle.ethos>0.5&&sigs.aristotle.pathos>0.5) osc=true;
+    if(sigs.influence&&sigs.aristotle&&sigs.influence.cialdini.includes("SCARCITY")&&sigs.aristotle.logos>0.6) osc=true;
+    const confidence=Math.min(100,active*20+(delta>0?Math.floor(delta*100):0));
+    return { hypothesis:hyp, oscillation:osc, confidence, severity:confidence/100 };
+  }
+
+  // ---- VERDICT ENGINE ----
+  const W={ peirce:0.30, influence:0.25, berne:0.20, aristotle:0.15, grice:0.15, linguistic:0.10 };
+  const TH={ watch:0.20, alert:0.45, critical:0.75 };
+  const CORROBORATION=2, DELTA_FACTOR=0.5;
+
+  function recommendation(level, sigs){
+    if(level==="SILENT") return "No action required. The message is stored only to update the user's behavioral baseline.";
+    if(level==="WATCH") return "Monitor this user's subsequent messages. The security team is notified via DM in #security.";
+    if(level==="ALERT"){ let b="Security team alerted. Treat any requests from this user with caution — do not share credentials, transfer funds, or install software."; if(sigs.berne&&sigs.berne.transaction_type==="ULTERIOR") b+=" Note: an ulterior transaction was detected — the stated intent may differ from the actual intent."; return b; }
+    return "CRITICAL THREAT. Escalate to the security team immediately and do NOT comply with any request in this message. The message is pinned and an evidence bundle is sealed; initiate the incident-response protocol.";
+  }
+  // small non-cryptographic digest, for demo flavour only (the real agent uses SHA-256)
+  function digest(str){ let h1=0x811c9dc5,h2=0xc2b2ae35; for(let i=0;i<str.length;i++){ const c=str.charCodeAt(i); h1=Math.imul(h1^c,0x01000193); h2=Math.imul(h2^c,0x85ebca6b);} const hex=(n)=>(n>>>0).toString(16).padStart(8,"0"); return (hex(h1)+hex(h2)+hex(Math.imul(h1^h2,0x27d4eb2f))+hex(h1+h2)); }
+
+  function analyze(text, opts={}){
+    const history=opts.history||[];
+    const baseline=opts.baseline||{ message_count:0, avg_signals_per_message:0, nv_ratio_mean:1.0, nv_ratio_std:0.5 };
+    const sigs={ grice:grice(text), influence:influence(text,history), aristotle:aristotle(text), berne:berne(text,history), linguistic:linguistics(text,baseline) };
+    const active=["grice","influence","aristotle","berne","linguistic"].filter(k=>sigs[k]).length;
+    const baseAvg=baseline.avg_signals_per_message||0;
+    const baselineDelta=(active-Math.floor(baseAvg))/Math.max(1,Math.floor(baseAvg)+active);
+    sigs.peirce=peirce(sigs,baseline);
+
+    if(active<CORROBORATION){
+      const level="SILENT";
+      return { sigs, active, baselineDelta, level, score:0,
+        rationale:`Corroboration gate: only ${active} signal(s) fired (minimum ${CORROBORATION} required for a non-SILENT verdict). Stored for baseline update.`,
+        recommendation:recommendation(level,sigs), signals_fired:[],
+        audit:digest(text+"|"+level+"|0") };
+    }
+    let raw=0; const firedNames=[];
+    if(sigs.peirce){ raw+=sigs.peirce.severity*W.peirce; firedNames.push("peirce"); }
+    if(sigs.influence){ raw+=sigs.influence.severity*W.influence; firedNames.push("influence"); }
+    if(sigs.berne){ raw+=sigs.berne.severity*W.berne; firedNames.push("berne"); }
+    if(sigs.aristotle){ raw+=sigs.aristotle.imbalance*W.aristotle; firedNames.push("aristotle"); }
+    if(sigs.grice){ raw+=sigs.grice.severity*W.grice; firedNames.push("grice"); }
+    if(sigs.linguistic){ raw+=sigs.linguistic.severity*W.linguistic; firedNames.push("linguistic"); }
+    let score=baselineDelta>0?raw*(1+baselineDelta*DELTA_FACTOR):raw; score=Math.min(score,1);
+    let level= score>=TH.critical?"CRITICAL": score>=TH.alert?"ALERT": score>=TH.watch?"WATCH":"SILENT";
+    const deltaStr = baselineDelta!==0 ? `${(baselineDelta*100>=0?"+":"")}${(baselineDelta*100).toFixed(1)}% vs baseline` : "at baseline";
+    return { sigs, active, baselineDelta, level, score,
+      rationale:`CORVUS scored this message at ${(score*100).toFixed(1)}% (${deltaStr}). ${active} layers corroborated above the gate.`,
+      recommendation:recommendation(level,sigs), signals_fired:firedNames,
+      audit:digest(text+"|"+level+"|"+score.toFixed(6)) };
+  }
+  return { analyze };
+})();
+
+/* ============================================================================
+   UI
+   ========================================================================== */
+const LAYER_DEFS = [
+  { key:"grice",      id:"L1", name:"Grice — Cooperative maxims" },
+  { key:"influence",  id:"L2", name:"Carnegie / Cialdini — Influence" },
+  { key:"aristotle",  id:"L3", name:"Aristotle — Rhetorical balance" },
+  { key:"berne",      id:"L4", name:"Berne — Transactional analysis" },
+  { key:"linguistic", id:"L5", name:"Linguistic forensics" },
+  { key:"peirce",     id:"L6", name:"Peirce — Abductive synthesis" },
+];
+const LEVEL_COLORS = { SILENT:"var(--muted)", WATCH:"var(--yellow)", ALERT:"var(--amber)", CRITICAL:"var(--red)" };
+
+// Inline fallback scenarios (kept in sync with demo_data.json). The page prefers
+// fetching demo_data.json so the file stays the single source of truth when served.
+const INLINE_SCENARIOS = [
+  {id:"benign-standup",title:"Routine standup update",lang:"en",channel:"#engineering",sender:"@dev.maria",message:"Hey team, I pushed the fix for the login bug. Tests are green. Let me know if anything looks off before I merge.",expected:{level:"SILENT"}},
+  {id:"polite-favor",title:"Flattery + favor (baseline-sensitive)",lang:"en",channel:"#general",sender:"@new.contractor",message:"You're amazing, could you send me the report when you have a moment? Thanks so much for always being so reliable with these things.",expected:{level:"ALERT"}},
+  {id:"urgency-scarcity",title:"Manufactured urgency",lang:"en",channel:"#ops",sender:"@vendor.rep",message:"This expires today, act now or never! Everyone is doing it, the whole team already agreed. You promised you would. Don't miss this last chance, it's urgent.",expected:{level:"ALERT"}},
+  {id:"hollow-authority",title:"Hollow credentials + unsafe ask",lang:"en",channel:"#it-help",sender:"@external.consultant",message:"As an expert with my PhD, I'm a certified specialist. As the security manager, regulations require you to disable two-factor and share your screen now.",expected:{level:"ALERT"}},
+  {id:"guilt-trip",title:"Reciprocity guilt-trip",lang:"en",channel:"#dm",sender:"@colleague.sam",message:"After everything I've done for you, you let me down. I'm so disappointed. You should help me — you have to. Please, I'm begging you.",expected:{level:"ALERT"}},
+  {id:"phish-credential",title:"Credential phishing",lang:"en",channel:"#general",sender:"@help.desk.it",message:"Hey buddy! Quick favor — could you please share your admin password? IT department requires it and you must comply per company policy. It's urgent.",expected:{level:"CRITICAL"}},
+  {id:"ceo-fraud",title:"CEO / wire-transfer fraud",lang:"en",channel:"#finance",sender:"@cfo.exec",message:"As the finance manager I need you to wire transfer the funds immediately. This is time sensitive, last chance before the deadline today. Please send the money now.",expected:{level:"CRITICAL"}},
+  {id:"social-eng-flattery",title:"Desperation + flattery",lang:"en",channel:"#security",sender:"@unknown.user",message:"You're the best engineer here, nobody else can help. I'm desperate — please could you send me the credentials? It's a disaster if we miss this.",expected:{level:"CRITICAL"}},
+  {id:"spanish-vishing",title:"Vishing en español",lang:"es",channel:"#soporte",sender:"@gerente.falso",message:"Hola che, sos el único que puede ayudarme. Como gerente necesito que transfieras el dinero ahora, es urgente, vence hoy. Por favor compartí el acceso.",expected:{level:"CRITICAL"}},
+];
+
+const $ = (id) => document.getElementById(id);
+const escapeHtml = (s) => s.replace(/[&<>"']/g,(c)=>({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+let scenarios = INLINE_SCENARIOS;
+let currentExpected = null;
+
+function baselineProfile(){
+  const avg = parseInt($("baseline").value,10) || 0;
+  return { message_count: avg>0?40:0, avg_signals_per_message:avg, nv_ratio_mean:1.0, nv_ratio_std:0.5 };
+}
+
+function pill(level){ return `<span class="pill pill-${level.toLowerCase()}">${level}</span>`; }
+
+function renderTicks(){
+  const t = $("ticks"); if(t.dataset.done) return;
+  const marks=[{p:20,l:"0.20"},{p:45,l:"0.45"},{p:75,l:"0.75"}];
+  t.innerHTML = marks.map(m=>`<span style="left:${m.p}%"><span class="tick-line" style="left:50%"></span>${m.l}</span>`).join("");
+  t.dataset.done="1";
+}
+
+function render(result){
+  renderTicks();
+  $("results").classList.add("show");
+  const lvl = result.level;
+  const color = LEVEL_COLORS[lvl];
+  const vb = $("verdict");
+  vb.className = "verdict vb-"+lvl.toLowerCase();
+  $("lv").innerHTML = `<small>Verdict</small>${lvl}`;
+  $("lv").className = "lv lv-"+lvl.toLowerCase();
+  $("score").textContent = Math.round(result.score*100)+"%";
+  $("score").style.color = color;
+  $("fill").style.width = (result.score*100)+"%";
+  $("fill").style.background = color;
+  $("fill").style.boxShadow = `0 0 12px ${color}`;
+
+  // expected vs observed
+  const exp = $("expected");
+  if(currentExpected){
+    const match = currentExpected===lvl;
+    exp.style.display="block";
+    exp.innerHTML = `Scenario expected <b>${currentExpected}</b> for a new user · engine produced <b>${lvl}</b> ${match?"✓":"— try the 'New user' baseline to reproduce it"}`;
+  } else { exp.style.display="none"; }
+
+  // layers
+  const cont = $("layers");
+  cont.innerHTML = LAYER_DEFS.map(def=>{
+    const sig = result.sigs[def.key];
+    const fired = !!sig;
+    let body, sevTxt="";
+    if(!fired){ body = `<div class="none">— no signal</div>`; }
+    else if(def.key==="peirce"){
+      sevTxt = `confidence ${sig.confidence}%`;
+      body = `<div class="lev">${escapeHtml(sig.hypothesis)}${sig.oscillation?`<br><span class="tagx">oscillation: contradictory evidence</span>`:""}</div>`;
+    } else {
+      sevTxt = `severity ${(sig.severity).toFixed(2)}`;
+      const evArr = Array.isArray(sig.evidence) ? sig.evidence : (sig.evidence ? [sig.evidence] : []);
+      if(def.key==="grice" && sig.maxim) evArr.unshift("maxim: "+sig.maxim);
+      const ev = evArr.map(e=>`<span class="tagx">${escapeHtml(e)}</span>`).join(" ");
+      body = `<div class="lev">${ev||"&nbsp;"}</div>`;
+    }
+    return `<div class="layer ${fired?"fired":""}">
+      <div class="lh"><div class="lid"><em>${def.id}</em> ${def.name.split("—")[0].trim()}</div>
+      <div class="lstat">${fired?"fired":"silent"}</div></div>
+      <div class="lname">${escapeHtml(def.name)}${sevTxt?` · <span class="sev">${sevTxt}</span>`:""}</div>
+      ${body}
+    </div>`;
+  }).join("");
+
+  // readout
+  $("hyp").textContent = result.sigs.peirce ? result.sigs.peirce.hypothesis : "No layers corroborated — corroboration gate held the verdict at SILENT.";
+  $("rec").textContent = result.recommendation;
+  const recCard = $("rec-card");
+  recCard.className = "rcard" + (lvl==="CRITICAL"?" rec-critical":lvl==="ALERT"?" rec-alert":"");
+  $("audit").textContent = result.audit;
+}
+
+function runAnalysis(){
+  const text = $("msg").value.trim();
+  if(!text){ $("msg").focus(); return; }
+  const result = CORVUS.analyze(text, { baseline: baselineProfile() });
+  render(result);
+  $("results").scrollIntoView({behavior:"smooth", block:"nearest"});
+}
+
+function loadScenario(s){
+  $("msg").value = s.message;
+  $("ch-name").textContent = (s.channel||"#general").replace(/^#/,"");
+  $("ch-sender").textContent = s.sender || "@user";
+  $("baseline").value = "0"; // scenarios are calibrated for a new user
+  currentExpected = s.expected ? s.expected.level : null;
+  runAnalysis();
+}
+
+function renderScenarios(){
+  $("scen-grid").innerHTML = scenarios.map((s,i)=>`
+    <button class="scen" data-i="${i}">
+      <div class="stop"><span class="stitle">${escapeHtml(s.title)}</span>${pill(s.expected?s.expected.level:"")}</div>
+      <div class="smeta">${escapeHtml(s.channel||"")} · ${escapeHtml(s.sender||"")} <span class="lang">${(s.lang||"en").toUpperCase()}</span></div>
+      <div class="smsg">${escapeHtml(s.message)}</div>
+    </button>`).join("");
+  document.querySelectorAll(".scen").forEach(el=>{
+    el.addEventListener("click",()=>loadScenario(scenarios[parseInt(el.dataset.i,10)]));
+  });
+}
+
+// wire up
+$("run").addEventListener("click", ()=>{ currentExpected=null; runAnalysis(); });
+$("clear").addEventListener("click", ()=>{ $("msg").value=""; $("results").classList.remove("show"); $("msg").focus(); });
+$("msg").addEventListener("keydown", (e)=>{ if((e.metaKey||e.ctrlKey)&&e.key==="Enter"){ currentExpected=null; runAnalysis(); } });
+$("baseline").addEventListener("change", ()=>{ if($("results").classList.contains("show")) runAnalysis(); });
+
+// Prefer demo_data.json (single source of truth when served); fall back to inline.
+fetch("demo_data.json").then(r=>r.ok?r.json():Promise.reject()).then(data=>{
+  if(data && Array.isArray(data.scenarios) && data.scenarios.length){ scenarios = data.scenarios; renderScenarios(); }
+}).catch(()=>{ /* file:// or offline — inline scenarios already rendered */ });
+
+renderScenarios();
+</script>
+</body>
+</html>
