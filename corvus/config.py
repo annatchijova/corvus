@@ -27,6 +27,12 @@ class Config:
             os.path.join(os.path.expanduser("~"), ".corvus", "memory.db"),
         )
 
+        # Where CRITICAL evidence bundles are sealed and written.
+        self.CORVUS_BUNDLE_DIR: str = os.environ.get(
+            "CORVUS_BUNDLE_DIR",
+            os.path.join(os.path.expanduser("~"), ".corvus", "bundles"),
+        )
+
         # --- Channel routing ---
         self.CORVUS_ALERT_CHANNEL: str = os.environ.get(
             "CORVUS_ALERT_CHANNEL", "#corvus-alerts"

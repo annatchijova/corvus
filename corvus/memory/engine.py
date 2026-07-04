@@ -353,6 +353,30 @@ class MemoryEngine:
         """Return the AuditChain instance (for /corvus audit)."""
         return self._audit
 
+    def append_audit(
+        self,
+        operation: str,
+        user_id: str,
+        channel_id: str,
+        payload_summary: str,
+    ) -> str:
+        """
+        Append a standalone entry to the audit chain and commit it.
+
+        AuditChain.append() deliberately does not commit — store_message and the
+        consolidator own their transactions. This helper is for events that are
+        not part of a store transaction (e.g. sealing a CRITICAL evidence bundle)
+        and need the entry durably recorded on its own.
+        """
+        entry_hash = self._audit.append(
+            operation=operation,
+            user_id=user_id,
+            channel_id=channel_id,
+            payload_summary=payload_summary,
+        )
+        self._conn.commit()
+        return entry_hash
+
     def close(self) -> None:
         """Close the database connection."""
         if self._conn is not None:

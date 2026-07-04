@@ -5,6 +5,7 @@ Each test is named after the bug it guards against, with a comment
 pointing to the fix and the audit round that caught it.
 """
 import hashlib
+import os
 from fractions import Fraction
 
 import pytest
@@ -338,3 +339,64 @@ class TestBaselineDeltaTruncation:
             b = {"signals_sum": avg_sum, "message_count": n}
             d = compute_baseline_delta(b, active)
             assert Fraction(-1) <= d <= Fraction(1)
+
+
+# ─── CRITICAL evidence bundle — the "sealed bundle" is actually produced ─────
+
+class TestEvidenceBundle:
+    """CRITICAL alerts advertise a sealed evidence bundle; before the fix
+    verdict.bundle_path was never assigned, so the claim was false and the alert
+    always read "pending sealing". These tests pin the real sealer.
+    """
+
+    def _fixture(self):
+        from corvus.models import (
+            AnalysisResult, Verdict, VerdictLevel,
+        )
+        result = AnalysisResult(
+            message_id="C001:1718784000.5:abcd1234",
+            user_id="U001", channel_id="C001", text="x",
+            timestamp="2026-06-19T00:00:00",
+            grice=None, influence=None, aristotle=None, berne=None,
+            linguistic=None, peirce=None,
+            active_signals=5, baseline_delta=Fraction(1),
+            audit_hash="a" * 64,
+        )
+        verdict = Verdict(
+            level=VerdictLevel.CRITICAL, score=Fraction(4, 5),
+            rationale="r", signals_fired=["peirce", "influence"],
+            recommendation="escalate", audit_hash="b" * 64,
+        )
+        return result, verdict
+
+    def test_seal_writes_bundle_and_verifies(self, tmp_path):
+        from corvus.verdict.bundle import seal_bundle, verify_bundle
+        result, verdict = self._fixture()
+        path = seal_bundle(result, verdict, str(tmp_path))
+        assert os.path.exists(path)
+        assert verify_bundle(path) is True
+
+    def test_seal_is_deterministic(self):
+        from corvus.verdict.bundle import compute_seal
+        result, verdict = self._fixture()
+        assert compute_seal(result, verdict) == compute_seal(result, verdict)
+
+    def test_tampering_breaks_the_seal(self, tmp_path):
+        import json
+        from corvus.verdict.bundle import seal_bundle, verify_bundle
+        result, verdict = self._fixture()
+        path = seal_bundle(result, verdict, str(tmp_path))
+        with open(path, encoding="utf-8") as fh:
+            bundle = json.load(fh)
+        bundle["payload"]["score"] = "1/1"  # forge a higher score
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(bundle, fh)
+        assert verify_bundle(path) is False
+
+    def test_seal_is_float_free(self):
+        # The sealed payload must contain no float — only strings/ints — so the
+        # seal is reproducible independently of float formatting.
+        from corvus.verdict.bundle import _bundle_payload
+        result, verdict = self._fixture()
+        payload = _bundle_payload(result, verdict)
+        assert not any(isinstance(v, float) for v in payload.values())
