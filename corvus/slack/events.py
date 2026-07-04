@@ -11,6 +11,7 @@ from typing import Optional
 
 from corvus.analysis import Analyzer
 from corvus.verdict.engine import VerdictEngine
+from corvus.verdict.bundle import seal_bundle
 from corvus.memory.engine import MemoryEngine
 from corvus.slack.output import SlackOutput
 from corvus.models import VerdictLevel
@@ -225,6 +226,25 @@ class MessageHandler:
         self, client, say, result, verdict, thread_ts: str, channel_id: str
     ) -> None:
         """Post CRITICAL alert in thread, alert channel, and pin the message."""
+        # Seal the evidence bundle BEFORE rendering, so the alert shows the real
+        # sealed path instead of the "pending sealing" placeholder. A sealing
+        # failure must not block the alert — degrade to the placeholder.
+        try:
+            verdict.bundle_path = seal_bundle(
+                result, verdict, self._config.CORVUS_BUNDLE_DIR
+            )
+            self._memory.append_audit(
+                operation="verdict",
+                user_id=result.user_id,
+                channel_id=channel_id,
+                payload_summary=(
+                    f"CRITICAL bundle sealed message_id={result.message_id} "
+                    f"path={verdict.bundle_path}"
+                ),
+            )
+        except Exception as exc:
+            logger.error(f"Failed to seal evidence bundle for {result.message_id}: {exc}")
+
         blocks = self._output.format_critical_alert(result, verdict)
 
         # 1. Thread reply

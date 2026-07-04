@@ -106,6 +106,17 @@ class TestMemoryEngine:
         assert "total_messages" in stats
         assert stats["total_messages"] == 5
 
+    def test_signals_sum_is_exact_integer_accumulator(self, memory):
+        # signals_sum must track the exact integer total of active_signals so the
+        # baseline delta can be computed as an exact Fraction (no float, no floor).
+        counts = [0, 1, 2, 0, 1]  # sum = 4 over 5 messages → true avg 0.8
+        for c in counts:
+            memory.store_message(make_analysis_result("U_SUM", active_signals=c),
+                                 make_verdict())
+        baseline = memory.get_user_baseline("U_SUM")
+        assert baseline["signals_sum"] == sum(counts)
+        assert baseline["message_count"] == len(counts)
+
     def test_get_last_verdict(self, memory):
         result = make_analysis_result("U005")
         verdict = make_verdict(level=VerdictLevel.CRITICAL, score=Fraction(4, 5))
@@ -178,3 +189,5 @@ class TestSleepConsolidator:
         # baseline should still reflect the data
         assert abs(baseline_after["avg_signals_per_message"] - 3.0) < 0.1
         assert summary["users_updated"] >= 1
+        # signals_sum must be rebuilt exactly by the batch recompute: 60 × 3.
+        assert baseline_after["signals_sum"] == 60 * 3

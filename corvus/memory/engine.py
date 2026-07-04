@@ -20,6 +20,7 @@ _DEFAULT_BASELINE = {
     "nv_ratio_std": 0.5,
     "cli_stress_mean": 0.1,
     "avg_signals_per_message": 0.0,
+    "signals_sum": 0,        # exact integer accumulator of active_signals
     "message_count": 0,
 }
 
@@ -46,7 +47,24 @@ class MemoryEngine:
         self._conn.execute("PRAGMA journal_mode=WAL")
         self._conn.execute("PRAGMA foreign_keys=ON")
         self._create_tables()
+        self._migrate_schema()
         self._audit = AuditChain(self._conn)
+
+    def _migrate_schema(self) -> None:
+        """
+        Forward-only, idempotent column migrations for databases created by an
+        earlier CORVUS version. CREATE TABLE IF NOT EXISTS never adds columns to
+        an existing table, so newly introduced columns are added here.
+        """
+        # signals_sum: exact integer accumulator for the baseline delta.
+        try:
+            self._conn.execute(
+                "ALTER TABLE baselines ADD COLUMN signals_sum INTEGER NOT NULL DEFAULT 0"
+            )
+            self._conn.commit()
+        except sqlite3.OperationalError:
+            # Column already exists (fresh DB created with it, or prior migration).
+            pass
 
     def _create_tables(self) -> None:
         """Create all CORVUS tables if they do not exist."""
@@ -77,6 +95,7 @@ class MemoryEngine:
                 nv_ratio_std            REAL    NOT NULL DEFAULT 0.5,
                 cli_stress_mean         REAL    NOT NULL DEFAULT 0.1,
                 avg_signals_per_message REAL    NOT NULL DEFAULT 0.0,
+                signals_sum             INTEGER NOT NULL DEFAULT 0,
                 message_count           INTEGER NOT NULL DEFAULT 0,
                 last_updated            TEXT    NOT NULL DEFAULT (datetime('now'))
             );
@@ -183,7 +202,7 @@ class MemoryEngine:
         cursor = self._conn.execute(
             """
             SELECT nv_ratio_mean, nv_ratio_std, cli_stress_mean,
-                   avg_signals_per_message, message_count
+                   avg_signals_per_message, signals_sum, message_count
             FROM baselines
             WHERE user_id = ?
             """,
@@ -197,7 +216,8 @@ class MemoryEngine:
             "nv_ratio_std": row[1],
             "cli_stress_mean": row[2],
             "avg_signals_per_message": row[3],
-            "message_count": row[4],
+            "signals_sum": row[4],
+            "message_count": row[5],
         }
 
     def get_user_history(self, user_id: str, limit: int = 20) -> list[dict]:
@@ -333,6 +353,30 @@ class MemoryEngine:
         """Return the AuditChain instance (for /corvus audit)."""
         return self._audit
 
+    def append_audit(
+        self,
+        operation: str,
+        user_id: str,
+        channel_id: str,
+        payload_summary: str,
+    ) -> str:
+        """
+        Append a standalone entry to the audit chain and commit it.
+
+        AuditChain.append() deliberately does not commit — store_message and the
+        consolidator own their transactions. This helper is for events that are
+        not part of a store transaction (e.g. sealing a CRITICAL evidence bundle)
+        and need the entry durably recorded on its own.
+        """
+        entry_hash = self._audit.append(
+            operation=operation,
+            user_id=user_id,
+            channel_id=channel_id,
+            payload_summary=payload_summary,
+        )
+        self._conn.commit()
+        return entry_hash
+
     def close(self) -> None:
         """Close the database connection."""
         if self._conn is not None:
@@ -368,7 +412,7 @@ class MemoryEngine:
         cursor = self._conn.execute(
             """
             SELECT nv_ratio_mean, nv_ratio_std, cli_stress_mean,
-                   avg_signals_per_message, message_count
+                   avg_signals_per_message, signals_sum, message_count
             FROM baselines
             WHERE user_id = ?
             """,
@@ -382,18 +426,19 @@ class MemoryEngine:
                 """
                 INSERT INTO baselines
                     (user_id, nv_ratio_mean, nv_ratio_std, cli_stress_mean,
-                     avg_signals_per_message, message_count, last_updated)
-                VALUES (?, ?, 0.5, ?, ?, 1, datetime('now'))
+                     avg_signals_per_message, signals_sum, message_count, last_updated)
+                VALUES (?, ?, 0.5, ?, ?, ?, 1, datetime('now'))
                 """,
-                (user_id, nv_ratio, cli_stress, float(active_signals)),
+                (user_id, nv_ratio, cli_stress, float(active_signals), int(active_signals)),
             )
             return
 
         (
             old_nv_mean, old_nv_std, old_cli_mean,
-            old_signals_mean, old_n,
+            old_signals_mean, old_signals_sum, old_n,
         ) = row
         n_new = old_n + 1
+        signals_sum_new = int(old_signals_sum) + int(active_signals)
 
         # Welford for nv_ratio
         nv_M2_old = (old_nv_std ** 2) * old_n
@@ -416,6 +461,7 @@ class MemoryEngine:
                 nv_ratio_std            = ?,
                 cli_stress_mean         = ?,
                 avg_signals_per_message = ?,
+                signals_sum             = ?,
                 message_count           = ?,
                 last_updated            = datetime('now')
             WHERE user_id = ?
@@ -425,6 +471,7 @@ class MemoryEngine:
                 nv_std_new,
                 cli_mean_new,
                 signals_mean_new,
+                signals_sum_new,
                 n_new,
                 user_id,
             ),

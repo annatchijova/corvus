@@ -14,6 +14,7 @@ from typing import Optional
 from corvus.models import (
     PeirceSignal,
     GriceSignal, InfluenceSignal, AristotleSignal, BerneSignal, LinguisticSignal,
+    compute_baseline_delta,
 )
 
 # ---------------------------------------------------------------------------
@@ -171,12 +172,10 @@ class PeirceDetector:
         # ---------------------------------------------------------------
         # [Peirce Secondness] Deviation from baseline
         # ---------------------------------------------------------------
-        baseline_avg = user_baseline.get("avg_signals_per_message", 0)
-        # Fraction arithmetic — no float
-        baseline_delta = Fraction(
-            active_signals - int(baseline_avg),
-            max(1, int(baseline_avg) + active_signals),
-        )
+        baseline_avg = user_baseline.get("avg_signals_per_message", 0)  # display only
+        # Exact rational deviation — shared with the analyzer so the two never
+        # diverge. See models.compute_baseline_delta.
+        baseline_delta = compute_baseline_delta(user_baseline, active_signals)
         if baseline_delta > Fraction(0, 1):
             secondness = (
                 f"Deviation: {active_signals} signals fired vs. baseline avg of "
@@ -229,7 +228,11 @@ class PeirceDetector:
         # ---------------------------------------------------------------
         # Confidence and severity
         # ---------------------------------------------------------------
-        delta_contribution = int(float(baseline_delta) * 100) if baseline_delta > 0 else 0
+        # baseline_delta is an exact Fraction; quantize with Fraction arithmetic.
+        # int(float(baseline_delta) * 100) reintroduced a float into the value that
+        # becomes confidence -> severity -> sealed score, violating the zero-float
+        # decision-path invariant.
+        delta_contribution = int(baseline_delta * 100) if baseline_delta > 0 else 0
         confidence = min(100, active_signals * 20 + delta_contribution)
         severity = Fraction(confidence, 100)
 
