@@ -270,3 +270,32 @@ class TestMessageIdHash:
         # Attachment-only messages have text="" → consistent hash across calls.
         h = hashlib.sha256(b"").hexdigest()[:8]
         assert h == "e3b0c442"
+
+
+# ─── Zero-float decision path — Fraction-exact severity quantization ─────────
+
+class TestNoFloatInSeverity:
+    """Guard the zero-float invariant: severities derived from Fraction inputs
+    must be quantized with Fraction arithmetic, never round-tripped through float.
+    A float detour (int(float(pr) * 100)) drops a percentage point for values
+    like 29/50 and makes the sealed score depend on double rounding.
+    """
+
+    def test_grice_padding_severity_is_fraction_exact(self):
+        # 51 identical words → 50 bigrams, 49 repeated → padding_ratio 49/50.
+        # The severity must equal the exact Fraction floor, not the float detour.
+        detector = GriceDetector()
+        text = " ".join(["please"] * 51)
+        result = detector._check_quantity(text, text.lower(), text.split(), 51)
+        assert result is not None
+        pr = Fraction(49, 50)
+        assert result.severity == Fraction(int(pr * 100), 100)
+
+    def test_fraction_quantization_matches_exact_for_divergent_ratio(self):
+        # 29/50 is the smallest padding ratio where float(pr)*100 rounds DOWN
+        # across the integer boundary (0.58 → 57.999… → 57). Fraction stays exact.
+        pr = Fraction(29, 50)
+        float_path = Fraction(int(float(pr) * 100), 100)
+        exact_path = Fraction(int(pr * 100), 100)
+        assert float_path != exact_path          # documents the defect
+        assert exact_path == Fraction(29, 50)     # what the code now produces

@@ -229,7 +229,11 @@ class PeirceDetector:
         # ---------------------------------------------------------------
         # Confidence and severity
         # ---------------------------------------------------------------
-        delta_contribution = int(float(baseline_delta) * 100) if baseline_delta > 0 else 0
+        # baseline_delta is an exact Fraction; quantize with Fraction arithmetic.
+        # int(float(baseline_delta) * 100) reintroduced a float into the value that
+        # becomes confidence -> severity -> sealed score, violating the zero-float
+        # decision-path invariant.
+        delta_contribution = int(baseline_delta * 100) if baseline_delta > 0 else 0
         confidence = min(100, active_signals * 20 + delta_contribution)
         severity = Fraction(confidence, 100)
 

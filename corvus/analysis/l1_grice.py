@@ -198,7 +198,12 @@ class GriceDetector:
             total_bigrams = max(len(bigrams), 1)
             padding_ratio = Fraction(repeated, total_bigrams)
             if padding_ratio > Fraction(15, 100):
-                severity = max(severity, Fraction(int(float(padding_ratio) * 100), 100))
+                # padding_ratio is already an exact Fraction — quantize with
+                # Fraction arithmetic. Detouring through float (int(float(pr)*100))
+                # can drop a percentage point (e.g. 29/50 -> 57/100) and makes the
+                # sealed score depend on double rounding, violating the zero-float
+                # decision-path invariant.
+                severity = max(severity, Fraction(int(padding_ratio * 100), 100))
                 evidence_parts.append(
                     f"Repeated bigram ratio {float(padding_ratio):.2f} (padding)"
                 )
