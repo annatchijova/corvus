@@ -299,3 +299,42 @@ class TestNoFloatInSeverity:
         exact_path = Fraction(int(pr * 100), 100)
         assert float_path != exact_path          # documents the defect
         assert exact_path == Fraction(29, 50)     # what the code now produces
+
+
+# ─── Baseline delta — exact rational average, no truncation bias ─────────────
+
+class TestBaselineDeltaTruncation:
+    """The baseline delta previously floored the running mean with int(), so a
+    user whose true average was 0.9 had it treated as 0 and an ordinary 2-signal
+    message produced the maximum +1.0 delta (a 1.5x score multiplier). The exact
+    integer accumulator (signals_sum / message_count) removes that bias.
+    """
+
+    def test_near_normal_message_is_not_amplified(self):
+        from corvus.models import compute_baseline_delta
+        # True average 1.9 (38 signals over 20 messages). A 2-signal message is
+        # essentially normal → delta must be small, not the old floored +1/3.
+        baseline = {"avg_signals_per_message": 1.9, "signals_sum": 38, "message_count": 20}
+        delta = compute_baseline_delta(baseline, active_signals=2)
+        assert delta == Fraction(1, 39)
+        assert delta < Fraction(1, 10)  # would have been 1/3 under the old floor
+
+    def test_new_user_still_flags_hard(self):
+        from corvus.models import compute_baseline_delta
+        # No history → any signal is maximally deviant (README design intent).
+        assert compute_baseline_delta({}, active_signals=2) == Fraction(1)
+
+    def test_legacy_baseline_without_accumulator_still_works(self):
+        from corvus.models import compute_baseline_delta
+        # Rows created before signals_sum existed fall back to the stored mean.
+        legacy = {"avg_signals_per_message": 1.9, "message_count": 20}
+        delta = compute_baseline_delta(legacy, active_signals=2)
+        assert isinstance(delta, Fraction)
+        assert delta == Fraction(1, 39)
+
+    def test_delta_is_bounded(self):
+        from corvus.models import compute_baseline_delta
+        for avg_sum, n, active in [(0, 0, 0), (100, 10, 0), (0, 10, 5), (50, 10, 3)]:
+            b = {"signals_sum": avg_sum, "message_count": n}
+            d = compute_baseline_delta(b, active)
+            assert Fraction(-1) <= d <= Fraction(1)

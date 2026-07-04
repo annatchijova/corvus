@@ -156,6 +156,7 @@ class SleepConsolidator:
         nv_M2 = 0.0
         cli_mean = 0.0
         signals_mean = 0.0
+        signals_sum = 0   # exact integer accumulator (baseline delta path)
 
         for row in rows:
             nv_ratio = float(row[0])
@@ -169,6 +170,7 @@ class SleepConsolidator:
                 cli_stress = 0.0
 
             active_signals = int(row[2])
+            signals_sum += active_signals
 
             n += 1
             # Welford for nv_ratio
@@ -192,17 +194,18 @@ class SleepConsolidator:
                 """
                 INSERT INTO baselines
                     (user_id, nv_ratio_mean, nv_ratio_std, cli_stress_mean,
-                     avg_signals_per_message, message_count, last_updated)
-                VALUES (?, ?, ?, ?, ?, ?, datetime('now'))
+                     avg_signals_per_message, signals_sum, message_count, last_updated)
+                VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now'))
                 ON CONFLICT(user_id) DO UPDATE SET
                     nv_ratio_mean           = excluded.nv_ratio_mean,
                     nv_ratio_std            = excluded.nv_ratio_std,
                     cli_stress_mean         = excluded.cli_stress_mean,
                     avg_signals_per_message = excluded.avg_signals_per_message,
+                    signals_sum             = excluded.signals_sum,
                     message_count           = excluded.message_count,
                     last_updated            = excluded.last_updated
                 """,
-                (user_id, nv_mean, nv_std, cli_mean, signals_mean, n),
+                (user_id, nv_mean, nv_std, cli_mean, signals_mean, signals_sum, n),
             )
             conn.execute("COMMIT")
         except Exception:

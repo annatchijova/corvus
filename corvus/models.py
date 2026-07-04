@@ -111,3 +111,43 @@ class Verdict:
     recommendation: str       # what action to take
     audit_hash: str
     bundle_path: Optional[str] = None  # path to sealed bundle if CRITICAL
+
+
+def compute_baseline_delta(user_baseline: dict, active_signals: int) -> Fraction:
+    """
+    Deviation of this message's signal count from the user's own average,
+    returned as an exact Fraction in [-1, 1]:
+
+        delta = (active_signals - avg) / (active_signals + avg)
+
+    The average is taken from the exact integer accumulator
+    ``signals_sum / message_count`` so the value that feeds the sealed score
+    carries no float — satisfying the zero-float decision-path invariant.
+
+    Previously the average was floored with ``int(avg_signals_per_message)``,
+    which truncated (not rounded) the running mean. A user whose true average
+    was 0.9 had it floored to 0, so an ordinary 2-signal message produced the
+    maximum +1.0 delta and a 1.5x score multiplier — systematic false-positive
+    pressure. Using the exact rational average removes that bias.
+
+    Legacy baselines that predate the ``signals_sum`` accumulator fall back to
+    the stored float mean, converted exactly (dyadic) and bounded, so existing
+    databases keep working.
+    """
+    msg_count = int(user_baseline.get("message_count", 0) or 0)
+    signals_sum = user_baseline.get("signals_sum")
+
+    if signals_sum is not None and msg_count > 0:
+        avg = Fraction(int(signals_sum), msg_count)
+    elif msg_count > 0:
+        # Legacy row without the accumulator: derive from the stored mean.
+        avg = Fraction(
+            user_baseline.get("avg_signals_per_message", 0)
+        ).limit_denominator(10 ** 6)
+    else:
+        avg = Fraction(0)
+
+    denom = active_signals + avg
+    if denom == 0:
+        return Fraction(0)
+    return (Fraction(active_signals) - avg) / denom

@@ -17,6 +17,7 @@ from corvus.models import (
     BerneSignal,
     LinguisticSignal,
     PeirceSignal,
+    compute_baseline_delta,
 )
 from corvus.analysis.l1_grice import GriceDetector
 from corvus.analysis.l2_carnegie_cialdini import InfluenceDetector
@@ -152,11 +153,9 @@ class Analyzer:
         # -------------------------------------------------------------------
         # Baseline delta (deviation from user's historical signal rate)
         # -------------------------------------------------------------------
-        baseline_avg = user_baseline.get("avg_signals_per_message", 0)
-        baseline_delta = Fraction(
-            active_signals - int(baseline_avg),
-            max(1, int(baseline_avg) + active_signals),
-        )
+        # Exact rational deviation from the user's own average (no float, no
+        # truncation bias). See models.compute_baseline_delta.
+        baseline_delta = compute_baseline_delta(user_baseline, active_signals)
 
         # -------------------------------------------------------------------
         # L6: Peirce abductive synthesis
