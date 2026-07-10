@@ -10,11 +10,9 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
 authors = [{ name = "CORVUS Team" }]
-keywords = ["slack", "agent", "nlp", "intent-detection", "security"]
+keywords = ["agent", "nlp", "intent-detection", "security"]
 
 dependencies = [
-    "slack-bolt>=1.18.0",
-    "slack-sdk>=3.26.0",
     "python-dotenv>=1.0.0",
     "aiofiles>=23.0.0",
 ]

@@ -1,14 +1,10 @@
 # CORVUS
 
-![Tests](https://img.shields.io/badge/tests-90%20passed-brightgreen) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License](https://img.shields.io/badge/license-Apache%202.0-blue) ![Hackathon](https://img.shields.io/badge/Slack%20Agent%20Builder%20Challenge-2026-blueviolet)
+![Tests](https://img.shields.io/badge/tests-90%20passed-brightgreen) ![Python](https://img.shields.io/badge/python-3.10%2B-blue) ![License](https://img.shields.io/badge/license-Apache%202.0-blue)
 
 **Real-time communication intent analysis agent for Slack.**
 
 CORVUS monitors Slack channels for manipulation, social engineering, and deceptive communication patterns. It uses six parallel theoretical frameworks and builds an adaptive per-user behavioral baseline — detecting deviation from *each person's own normal patterns*, not just absolute thresholds.
-
-> Built for the [Slack Agent Builder Challenge](https://slackhack.devpost.com) · Track: New Slack Agent
-
----
 
 ## Architecture
 
